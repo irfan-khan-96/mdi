@@ -280,11 +280,15 @@ class AboutDialog(tk.Toplevel):
         ttk.Label(f, text=f"Version {__version__}",
                   foreground="#555555").pack(pady=(2, 10))
         ttk.Label(f, text="Fast, minimal download manager.").pack()
-        newer = selfupdate.available() if selfupdate.enabled() else None
-        if newer:
-            ttk.Label(f, text=f"Version {newer} is available: use the link "
-                              "in the status bar.",
-                      foreground="#1a5fb4").pack(pady=(6, 0))
+        if selfupdate.enabled():
+            newer = selfupdate.available()
+            self.update_note = ttk.Label(
+                f, foreground="#1a5fb4",
+                text=update_note(newer, __version__) if newer else "")
+            self.update_note.pack(pady=(6, 0))
+            self.check_btn = ttk.Button(f, text="Check for updates",
+                                        command=lambda: self._check(app))
+            self.check_btn.pack(pady=(6, 0))
         ttk.Label(f, text="Free software under the GNU GPL v3.",
                   foreground="#555555").pack(pady=(10, 0))
         link = ttk.Label(f, text=PROJECT_URL.removeprefix("https://"),
@@ -297,6 +301,35 @@ class AboutDialog(tk.Toplevel):
         self.bind("<Escape>", lambda e: self.destroy())
         self.bind("<Return>", lambda e: self.destroy())
         self.grab_set()
+
+
+    def _check(self, app) -> None:
+        """Ask GitHub now, whatever the daily timer says."""
+        from . import __version__, selfupdate
+        self.check_btn.state(["disabled"])
+        self.update_note.config(text="Checking…", foreground="#555555")
+
+        def done(newer, err):
+            self.check_btn.state(["!disabled"])
+            state = selfupdate.load_state()
+            if newer:
+                self.update_note.config(text=update_note(newer, __version__),
+                                        foreground="#1a5fb4")
+                app.show_update_link()
+            elif state.get("error"):
+                self.update_note.config(
+                    text="Couldn't reach GitHub. Check your connection.",
+                    foreground="#c01c28")
+            else:
+                self.update_note.config(
+                    text=f"You have the latest version ({__version__}).",
+                    foreground="#26a269")
+
+        run_in_background(self, lambda: selfupdate.check(force=True), done)
+
+
+def update_note(newer: str, current: str) -> str:
+    return f"Version {newer} is available: use the link in the status bar."
 
 
 def open_link(url: str) -> None:

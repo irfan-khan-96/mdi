@@ -1,6 +1,6 @@
 """MDI updates itself (the installed app only, not a source checkout).
 
-Once a week, in the background, MDI asks GitHub for its own latest
+Once a day, in the background, MDI asks GitHub for its own latest
 release. If it's newer, a link appears in the status bar. Clicking it
 (after you confirm) downloads that release's installer and checks it twice:
 against the SHA-256 digest GitHub lists for the file and against the
@@ -25,8 +25,8 @@ log = get_logger()
 
 REPO = "irfan-khan-96/mdi"
 API = f"https://api.github.com/repos/{REPO}/releases/"
-CHECK_EVERY = 7 * 86400
-RETRY_AFTER_ERROR = 86400
+CHECK_EVERY = 86400            # once a day
+RETRY_AFTER_ERROR = 6 * 3600   # after a failed check (offline, ...)
 MAX_INSTALLER = 150 << 20
 _TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
@@ -79,7 +79,7 @@ def _release(which: str) -> dict:
 
 
 def check(force: bool = False) -> str | None:
-    """Ask GitHub for the latest release (at most weekly). Returns the
+    """Ask GitHub for the latest release (at most daily). Returns the
     newer version, if any. Never raises; problems are logged."""
     global latest_known
     state = load_state()

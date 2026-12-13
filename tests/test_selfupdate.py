@@ -161,3 +161,83 @@ class DownloadTests(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TimingTests(Case):
+    def test_checks_daily_not_weekly(self):
+        self.assertEqual(selfupdate.CHECK_EVERY, 86400)
+        selfupdate._save_state({"checked": time.time() - 25 * 3600,
+                                "latest": "1.3.0"})
+        with release("1.4.0", b"x") as get:
+            self.assertEqual(selfupdate.check(), "1.4.0")   # a day later: asks
+            get.assert_called()
+
+    def test_failed_check_is_retried_within_hours(self):
+        selfupdate._save_state({"checked": time.time() - 7 * 3600,
+                                "error": "offline"})
+        with release("1.4.0", b"x"):
+            self.assertEqual(selfupdate.check(), "1.4.0")
+
+
+class RecheckWhileOpenTests(unittest.TestCase):
+    def test_main_rechecks_hourly(self):
+        from mdi import gui
+        self.assertEqual(gui.RECHECK_MS, 3600 * 1000)
+        src = open(gui.__file__, encoding="utf-8").read()
+        self.assertIn("root.after(RECHECK_MS, check_for_updates)", src)
+
+
+class AboutCheckTests(unittest.TestCase):
+    def setUp(self):
+        import os as _os
+        import tkinter as tk
+        from mdi import gui as _gui
+        from mdi.engine import Download
+        from mdi.manager import Manager
+        self.tk, self.gui = tk, _gui
+        self.patches = [mock.patch.object(Download, "start", lambda s: None),
+                        mock.patch.object(Manager, "_loop", lambda s: None),
+                        mock.patch.object(selfupdate, "enabled", lambda: True)]
+        for p in self.patches:
+            p.start()
+        tmp = tempfile.mkdtemp()
+        self.m = Manager(_os.path.join(tmp, "s.json"), _os.path.join(tmp, "inbox"))
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.app = _gui.App(self.root, self.m)
+
+    def tearDown(self):
+        self.root.destroy()
+        for p in self.patches:
+            p.stop()
+
+    def press_check(self, result, state):
+        from mdi import dialogs
+        dlg = dialogs.AboutDialog(self.app)
+        with mock.patch.object(selfupdate, "check", return_value=result) as chk, \
+                mock.patch.object(selfupdate, "load_state", return_value=state), \
+                mock.patch.object(self.app, "show_update_link") as link:
+            dlg.check_btn.invoke()
+            t = time.time()
+            while "Checking" in dlg.update_note.cget("text") and time.time() - t < 5:
+                self.root.update()
+                time.sleep(0.02)
+            chk.assert_called_once_with(force=True)
+            text = dlg.update_note.cget("text")
+            shown = link.called
+        dlg.destroy()
+        return text, shown
+
+    def test_newer_version_found(self):
+        text, shown = self.press_check("9.9.9", {})
+        self.assertIn("9.9.9 is available", text)
+        self.assertTrue(shown)
+
+    def test_up_to_date(self):
+        text, shown = self.press_check(None, {})
+        self.assertIn("latest version", text)
+        self.assertFalse(shown)
+
+    def test_offline(self):
+        text, _ = self.press_check(None, {"error": "offline"})
+        self.assertIn("Couldn't reach GitHub", text)

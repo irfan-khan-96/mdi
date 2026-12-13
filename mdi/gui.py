@@ -382,7 +382,7 @@ class App(Flows):
         self._offer_copied_link()
         self._handle_clicks()
         if selfupdate.latest_known != self._update_shown and \
-                selfupdate.latest_known:          # found by the weekly check
+                selfupdate.latest_known:          # found by the daily check
             self.show_update_link()
 
     def _delete_row(self, did: str) -> None:
@@ -534,6 +534,9 @@ class App(Flows):
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
 
+RECHECK_MS = 3600 * 1000            # look for updates hourly while open
+
+
 def load_glyphs(root: tk.Tk) -> dict:
     """Toolbar icons, 32 px on high-DPI screens, else 20 px. Missing files
     just mean text-only buttons."""
@@ -596,12 +599,20 @@ def main(argv: list[str] | None = None) -> None:
     app = App(root, manager)
     app.bridge_note = status_notes()
     app.show_addon_link()
-    if selfupdate.enabled():        # weekly; see selfupdate.py
+    def check_for_updates():
+        """At start, then every hour while MDI stays open. Each check
+        itself contacts GitHub at most once a day (MDI) or week (yt-dlp)."""
+        if selfupdate.enabled():
+            selfupdate.check_in_background()
+        if media.available():
+            updater.update_in_background(media.version_text())
+        root.after(RECHECK_MS, check_for_updates)
+
+    if selfupdate.enabled():        # see selfupdate.py
         selfupdate.cleanup()
         app.show_update_link()
-        selfupdate.check_in_background()
-    if media.available():           # weekly, silent; see updater.py
-        updater.update_in_background(media.version_text())
+    check_for_updates()
+    if media.available():
         root.after(1500, media.warm_up)   # for the Add dialog's quality box
 
     for url in argv:  # `python -m mdi <url>` adds it straight away
