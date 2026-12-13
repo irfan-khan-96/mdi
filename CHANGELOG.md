@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
 - **Clipboard watch (off by default).** Turn on Settings → *Offer to download links I copy*, and copying a link to a file or a supported video page shows a "Download with MDI?" notification; clicking it opens the Add dialog with the link filled in. Ordinary page links are ignored, each link is offered once, and it never takes focus.
 
