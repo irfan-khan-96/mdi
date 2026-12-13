@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Clipboard watch (off by default).** Turn on Settings → *Offer to download links I copy*, and copying a link to a file or a supported video page shows a "Download with MDI?" notification; clicking it opens the Add dialog with the link filled in. Ordinary page links are ignored, each link is offered once, and it never takes focus.
+
 ## 1.7.0
 
 - **New icon.** A cleaner, softer version of the arrow-and-globe mascot. The small taskbar and title-bar sizes are drawn separately, so they stay sharp instead of blurring.

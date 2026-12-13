@@ -25,6 +25,7 @@ DEFAULT_SETTINGS = {
     "connections": 8,
     "max_parallel": 3,
     "speed_limit": 0.0,          # MB/s for all downloads together; 0 = off
+    "watch_clipboard": False,    # offer copied download links (clipwatch.py)
 }
 MB = 1024 * 1024
 
@@ -270,6 +271,7 @@ class Manager:
         except (TypeError, ValueError):
             limit = 0.0
         self.settings["speed_limit"] = round(max(0.0, min(10000.0, limit)), 1)
+        self.settings["watch_clipboard"] = s.get("watch_clipboard") is True
         for rec in records:
             try:
                 rec = dict(rec)

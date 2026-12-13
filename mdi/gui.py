@@ -12,7 +12,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import media, selfupdate, updater
+from . import clipwatch, media, selfupdate, updater
 from .advice import explain
 from .dialogs import (AboutDialog, AddDialog, FixDialog, SettingsDialog,
                       open_path, reveal)
@@ -158,6 +158,12 @@ class App(Flows):
         self.notifier = Notifier()
         self._last_status = {d.id: d.status for d in manager.downloads}
         self._rows: dict = {}     # id -> (row_key, values) last shown
+        self.clip = clipwatch.Watcher(
+            read=root.clipboard_get,
+            is_video_site=lambda url: media.is_video_site(url) is True,
+            known=lambda url: manager.find(url) is not None)
+        if manager.settings.get("watch_clipboard"):
+            self.clip.start()
         self._refresh()
 
     # ---- helpers ----------------------------------------------------------
@@ -373,6 +379,7 @@ class App(Flows):
         self._draw_segments()
         self._update_taskbar()
         self._notify_finished()
+        self._offer_copied_link()
         self._handle_clicks()
         if selfupdate.latest_known != self._update_shown and \
                 selfupdate.latest_known:          # found by the weekly check
@@ -435,6 +442,21 @@ class App(Flows):
         if note:
             self.notifier.notify(*note)
 
+    def set_clipboard_watch(self, on: bool) -> None:
+        was = self.manager.settings.get("watch_clipboard")
+        self.manager.settings["watch_clipboard"] = on
+        if on and not was:
+            self.clip.start()        # what's on the clipboard now isn't offered
+
+    def _offer_copied_link(self):
+        if not self.manager.settings.get("watch_clipboard"):
+            return
+        url = self.clip.poll()
+        if url:
+            self.notifier.notify("Download with MDI?",
+                                 f"{clipwatch.describe(url)}\nClick to add it.",
+                                 ("add_url", url))
+
     def _handle_clicks(self):
         while not self.notifier.clicks.empty():
             kind, payload = self.notifier.clicks.get_nowait()
@@ -442,6 +464,9 @@ class App(Flows):
             self.root.lift()
             self.root.focus_force()
             action, did = payload if payload else (None, None)
+            if action == "add_url":          # offer from clipboard watch
+                AddDialog(self, did)
+                continue
             d = next((x for x in self.manager.downloads if x.id == did), None)
             if d is None:
                 continue

@@ -317,6 +317,7 @@ class SettingsDialog(tk.Toplevel):
             "connections": tk.IntVar(value=s["connections"]),
             "max_parallel": tk.IntVar(value=s["max_parallel"]),
             "speed_limit": tk.StringVar(value=limit_text(s["speed_limit"])),
+            "watch_clipboard": tk.BooleanVar(value=s["watch_clipboard"]),
         }
         f = ttk.Frame(self, padding=12)
         f.pack()
@@ -344,8 +345,12 @@ class SettingsDialog(tk.Toplevel):
         ttk.Label(limit, text="  0 = no limit. Applies to all downloads "
                               "together, at once.",
                   foreground="gray").pack(side="left")
+        ttk.Checkbutton(f, variable=self.vars["watch_clipboard"],
+                        text="Offer to download links I copy (files and "
+                             "video pages)").grid(
+            row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
         b = ttk.Frame(f)
-        b.grid(row=4, column=0, columnspan=3, sticky="e", pady=(10, 0))
+        b.grid(row=5, column=0, columnspan=3, sticky="e", pady=(10, 0))
         ttk.Button(b, text="Save", command=self._ok).pack(side="left", padx=4)
         ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left")
         self.grab_set()
@@ -367,6 +372,7 @@ class SettingsDialog(tk.Toplevel):
         s["speed_limit"] = parse_limit(self.vars["speed_limit"].get(),
                                        s["speed_limit"])
         apply_speed_limit(s["speed_limit"])
+        self.app.set_clipboard_watch(bool(self.vars["watch_clipboard"].get()))
         self.app.manager.save()
         self.destroy()
 
