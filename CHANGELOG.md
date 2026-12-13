@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.2
 
 - **Numbered list.** Each download has a number in a new **#** column. The numbers close up when you remove one and come back on Undo.
 
