@@ -46,10 +46,10 @@ log = get_logger()
 
 
 class App(Flows):
-    COLUMNS = (("name", "File", 300), ("size", "Size", 80),
-               ("progress", "Progress", 70), ("speed", "Speed", 90),
+    COLUMNS = (("num", "#", 36), ("name", "File", 300),
+               ("size", "Size", 80), ("progress", "Progress", 70), ("speed", "Speed", 90),
                ("eta", "Time left", 70), ("conns", "Conn.", 45),
-               ("status", "Status", 300))
+               ("status", "Status", 264))
 
     def __init__(self, root: tk.Tk, manager: Manager):
         self.root, self.manager = root, manager
@@ -83,7 +83,8 @@ class App(Flows):
             self.tree.heading(key, text=title)
             self.tree.column(key, width=width,
                              anchor="w" if key in ("name", "status") else "e",
-                             stretch=key == "name")
+                             stretch=key == "name",
+                             minwidth=36 if key == "num" else 20)
         sb = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -408,9 +409,10 @@ class App(Flows):
                 total += d.speed
             key = row_key(d)
             old = cache.get(d.id)
-            if old is not None and key is not None and old[0] == key:
-                continue                     # idle and unchanged
-            values = self._row(d)
+            if (old is not None and key is not None and old[0] == key
+                    and old[1][0] == i + 1):
+                continue                     # idle, unchanged, same place
+            values = (i + 1,) + self._row(d)  # numbered from 1
             if old is None or not self.tree.exists(d.id):
                 if not self.tree.exists(d.id):
                     # at its own position, so an undo puts it back in place

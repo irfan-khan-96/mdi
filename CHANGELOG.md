@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Numbered list.** Each download has a number in a new **#** column. The numbers close up when you remove one and come back on Undo.
+
 ## 1.8.1
 
 - **Updates show up sooner.** MDI now checks for a new version once a day instead of once a week, and keeps checking while it stays open (before, it only checked at start). *About → Check for updates* checks straight away.

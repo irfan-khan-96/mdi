@@ -88,6 +88,24 @@ class RowTests(unittest.TestCase):
         self.assertEqual(self.app.tree.get_children()[0], done.id)
         self.assertEqual(self.cell(done, "status"), "Completed")
 
+    def numbers(self):
+        return [self.app.tree.set(i, "num")
+                for i in self.app.tree.get_children()]
+
+    def test_rows_are_numbered(self):
+        self.updates()
+        self.assertEqual(self.numbers(), ["1", "2", "3", "4"])
+
+    def test_numbers_close_up_after_remove_and_undo(self):
+        self.updates()
+        self.app.tree.selection_set(self.ds[0].id)
+        self.app.remove()
+        self.updates()
+        self.assertEqual(self.numbers(), ["1", "2", "3"])
+        self.app.undo()
+        self.updates()
+        self.assertEqual(self.numbers(), ["1", "2", "3", "4"])
+
     def test_key_is_none_while_active(self):
         done, paused, failed, active = self.ds
         self.assertIsNone(row_key(active))
