@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.5
 
 - **Missing files.** Opening a file or folder that was moved or deleted now says so. If the folder is deleted while a download is paused, it's made again.
 - **File names.** Accented names that some sites send in an unusual way come out right, and long names with emoji can be saved.

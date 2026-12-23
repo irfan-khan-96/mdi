@@ -223,7 +223,7 @@ a workaround · **Low** cosmetic or rare.
 ## Low
 
 ### BUG-20 Words in the file name can trigger the wrong advice
-- **Fixed (not released yet):** Quoted file paths are left out before the error text is matched.
+- **Fixed in 1.8.5:** Quoted file paths are left out before the error text is matched.
 - **Where:** `mdi/advice.py:82-84`
 - **Steps:** Download `openssl.zip` into a folder you can't write to.
 - **Result:** "The site's security certificate couldn't be verified", because the path contains "ssl".
@@ -231,7 +231,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_words_in_the_file_name_dont_confuse_the_advice`
 
 ### BUG-21 Opening a missing file or folder does nothing
-- **Fixed (not released yet):** MDI says that the file or folder doesn't exist any more, or why it couldn't be opened.
+- **Fixed in 1.8.5:** MDI says that the file or folder doesn't exist any more, or why it couldn't be opened.
 - **Where:** `mdi/gui.py:270` (`open_folder`), `:303` (`activate`)
 - **Steps:** Move a finished file and press Enter on it; or delete the download folder and click Open folder.
 - **Result:** Nothing visible. The folder case only writes to the log.
@@ -239,7 +239,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_opening_a_finished_file_that_was_moved_says_so`, `test_open_folder_that_no_longer_exists_says_so`
 
 ### BUG-22 Folder deleted while paused: the advice can't work
-- **Fixed (not released yet):** The folder is created again and the download continues.
+- **Fixed in 1.8.5:** The folder is created again and the download continues.
 - **Where:** `mdi/advice.py:51` (no rule for errno 2), `mdi/engine.py:503`
 - **Steps:** Pause a download whose size is unknown, delete its folder, resume.
 - **Result:** "The download stopped unexpectedly" with "Try again", which fails forever.
@@ -247,7 +247,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_folder_deleted_while_paused[False]`
 
 ### BUG-23 File names sent as raw UTF-8 are garbled
-- **Fixed (not released yet):** Plain UTF-8 names are recognised; older Latin-1 names still work.
+- **Fixed in 1.8.5:** Plain UTF-8 names are recognised; older Latin-1 names still work.
 - **Where:** `mdi/engine.py:193`
 - **Steps:** The server sends `filename="résumé.pdf"` as plain UTF-8, as many do.
 - **Result:** Saved as `rÃ©sumÃ©.pdf`. Browsers handle this.
@@ -255,7 +255,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_utf8_name_sent_raw`
 
 ### BUG-24 Negative speed after a restart from zero
-- **Fixed (not released yet):** Speed measuring starts afresh after a resume or a restart from zero.
+- **Fixed in 1.8.5:** Speed measuring starts afresh after a resume or a restart from zero.
 - **Where:** `mdi/engine.py:553` (`_samples` survives restarts)
 - **Steps:** Pause and resume a download from a server without resume support.
 - **Result:** For about 3 s the row shows something like "-2499988 B/s".
@@ -263,7 +263,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_speed_is_never_negative`
 
 ### BUG-25 A speed limit under 0.05 MB/s becomes "no limit"
-- **Fixed (not released yet):** Limits keep two decimals, down to 0.01 MB/s. "nan" is ignored.
+- **Fixed in 1.8.5:** Limits keep two decimals, down to 0.01 MB/s. "nan" is ignored.
 - **Where:** `mdi/dialogs.py:423`
 - **Steps:** Type 0.04 (40 KB/s) as the speed limit.
 - **Result:** It is rounded to 0.0, which means unlimited. "nan" becomes 10000.
@@ -271,7 +271,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_a_tiny_limit_isnt_turned_into_no_limit`, `test_nan_isnt_a_limit`
 
 ### BUG-26 Emoji count double for Windows
-- **Fixed (not released yet):** Names and notifications are shortened by Windows' own way of counting.
+- **Fixed in 1.8.5:** Names and notifications are shortened by Windows' own way of counting.
 - **Where:** `mdi/engine.py:186`, `mdi/winshell.py:168-169`
 - **Steps:** A video or file title with more than about 125 emoji; or a long notification text with emoji.
 - **Result:** The file can't be created; the notification is lost with a logged `ValueError`.
@@ -279,7 +279,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_long_names_can_be_created`, `test_notification_with_long_emoji_text`
 
 ### BUG-27 Update checks stop if the PC's clock was once ahead
-- **Fixed (not released yet):** Damaged or future times count as "never checked".
+- **Fixed in 1.8.5:** Damaged or future times count as "never checked".
 - **Where:** `mdi/selfupdate.py:87`, `mdi/updater.py:200`
 - **Steps:** Start MDI once with the date set years ahead, then correct it. Or damage the `checked` value.
 - **Result:** No checks until that date. A `checked` value that isn't a number raises, although `check()` promises it never does.
@@ -287,7 +287,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_check_works_after_the_clock_was_wrong`, `test_ytdlp_check_works_after_the_clock_was_wrong`, `test_check_never_raises_on_a_damaged_state_file`
 
 ### BUG-28 Impossible port numbers are accepted
-- **Fixed (not released yet):** Impossible ports are refused when the link is added.
+- **Fixed in 1.8.5:** Impossible ports are refused when the link is added.
 - **Where:** `mdi/safety.py:44`
 - **Steps:** Add `http://host:99999/x` or `http://host:abc/x`.
 - **Result:** Added to the list, then fails after retries.
@@ -295,7 +295,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_impossible_port_is_refused_at_once`
 
 ### BUG-29 One damaged entry hides the whole list
-- **Fixed (not released yet):** Fields with a wrong type fall back to their default, and a row that can't be shown says "Damaged entry" without hiding the others.
+- **Fixed in 1.8.5:** Fields with a wrong type fall back to their default, and a row that can't be shown says "Damaged entry" without hiding the others.
 - **Where:** `mdi/engine.py:403-407` (`from_dict` doesn't check types), `mdi/gui.py:406`
 - **Steps:** An entry in `mdi.json` has `"size": "1000"` (text).
 - **Result:** Every refresh fails, so that entry and all after it never appear.
@@ -303,7 +303,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_one_damaged_entry_doesnt_hide_the_rest`
 
 ### BUG-30 Command line crashes after finishing when a Unicode name is piped
-- **Fixed (not released yet):** Characters the output can't show are printed as `?`.
+- **Fixed in 1.8.5:** Characters the output can't show are printed as `?`.
 - **Where:** `mdi/cli.py:58`
 - **Steps:** `python -m mdi.cli URL > log.txt` for a file named `文.bin`.
 - **Result:** The file is saved, but the command ends with a traceback and exit code 1.
@@ -311,14 +311,14 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_cli_output_with_a_unicode_name_in_a_pipe`
 
 ### BUG-31 Settings doesn't close with Esc
-- **Fixed (not released yet):** Esc closes Settings and Enter saves.
+- **Fixed in 1.8.5:** Esc closes Settings and Enter saves.
 - **Where:** `mdi/dialogs.py:340`
 - **Result:** Add, Fix and About close with Esc; Settings doesn't.
 - **Fix:** Bind `<Escape>` (and `<Return>` to Save).
 - **Tests:** `test_settings_escape_closes_like_the_other_dialogs`
 
 ### BUG-32 "Url is empty or too long"
-- **Fixed (not released yet):** Only the first letter is changed.
+- **Fixed in 1.8.5:** Only the first letter is changed.
 - **Where:** `mdi/dialogs.py:191`, `mdi/flows.py:42`
 - **Result:** `str.capitalize()` turns "URL" into "Url".
 - **Fix:** Upper-case only the first letter.
