@@ -56,6 +56,7 @@ class LimiterTests(unittest.TestCase):
 class EngineLimitTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.addClassCleanup(setattr, engine, "MIN_SPLIT", engine.MIN_SPLIT)
         engine.MIN_SPLIT = 256 * 1024
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
         cls.server.daemon_threads = True

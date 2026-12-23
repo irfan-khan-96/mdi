@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Same file name.** Two downloads with the same name that start together no longer write into one file.
+- **Your list is safe.** If another program is holding MDI's saved list at startup, the list is no longer replaced by an empty one. It comes back by itself.
+- **Damaged partial files.** A partial file that lost data starts over instead of finishing with a gap in it.
+- **Busy servers.** A download no longer fails when the server asks all its connections to slow down at once, and pausing or closing while MDI waits for a busy server no longer turns it into an error.
+- **Big playlists.** Adding hundreds of videos no longer freezes the window.
+
 ## 1.8.2
 
 - **Numbered list.** Each download has a number in a new **#** column. The numbers close up when you remove one and come back on Undo.

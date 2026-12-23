@@ -140,6 +140,10 @@ class WebPageError(FatalError):
     """The link returned an HTML page instead of a file."""
 
 
+class Stopped(Exception):
+    """Paused before the download itself had begun."""
+
+
 # ---------------------------------------------------------------- probing
 
 @dataclass
@@ -261,6 +265,18 @@ def unique_path(directory: str, name: str) -> str:
         candidate = f"{base} ({i}){ext}"
         i += 1
     return os.path.join(directory, candidate)
+
+
+def reserve_path(directory: str, name: str) -> str:
+    """A free name in ``directory``, claimed by creating its .part file, so
+    that two downloads starting together can't pick the same one."""
+    while True:
+        path = unique_path(directory, name)
+        try:
+            open(path + ".part", "xb").close()
+            return path
+        except FileExistsError:            # another download was faster
+            continue
 
 
 # --------------------------------------------------------------- segments
@@ -435,6 +451,8 @@ class Download:
                 self._finish()
             else:
                 raise FatalError("all connections failed; resume to retry")
+        except Stopped:
+            self.status = PAUSED
         except Exception as e:  # noqa: BLE001 - surface everything in UI
             self.status = ERROR
             if isinstance(e, urllib.error.HTTPError):
@@ -456,7 +474,8 @@ class Download:
 
     def _probe_with_retry(self) -> ProbeResult:
         """The first request gets the same patience as the rest: dropped
-        connections and busy servers (429/5xx) are retried."""
+        connections and busy servers (429/5xx) are retried. Raises Stopped
+        if the download is paused meanwhile."""
         for attempt in range(1, 5):
             try:
                 return probe(self.url, self.headers)
@@ -465,7 +484,10 @@ class Download:
             except (OSError, http.client.HTTPException) as e:
                 wait = _retry_after(e) if isinstance(
                     e, urllib.error.HTTPError) else 0
-                if attempt == 4 or self._halt.wait(max(2 ** attempt, wait)):
+                if self._halt.wait(max(2 ** attempt, wait)
+                                   if attempt < 4 else 0):
+                    raise Stopped from e
+                if attempt == 4:
                     raise
 
     def _prepare(self) -> None:
@@ -480,8 +502,10 @@ class Download:
             (self.last_modified and info.last_modified and
              self.last_modified != info.last_modified)
         )
+        # A shorter .part has lost data, so its positions can't be trusted.
         can_resume = (self.segments and info.resumable and not changed and
-                      self.part_path and os.path.exists(self.part_path))
+                      self.part_path and os.path.exists(self.part_path) and
+                      os.path.getsize(self.part_path) >= (info.size or 0))
         if not can_resume:
             self.segments = []
 
@@ -493,12 +517,19 @@ class Download:
 
         if not self.path:
             os.makedirs(self.save_dir, exist_ok=True)
-            self.path = unique_path(self.save_dir, with_extension(
+        if not self.segments:
+            self._check_disk_space()
+        if not self.path:
+            self.path = reserve_path(self.save_dir, with_extension(
                 self.filename or info.filename, info.content_type))
+            self.filename = os.path.basename(self.path)
+        elif not os.path.exists(self.part_path):
+            # Without its .part the name isn't ours any more.
+            self.path = reserve_path(self.save_dir,
+                                     os.path.basename(self.path))
             self.filename = os.path.basename(self.path)
 
         if not self.segments:
-            self._check_disk_space()
             self.segments = self._initial_segments()
             with open(self.part_path, "wb") as f:
                 if self.resumable and self.size:
@@ -607,11 +638,12 @@ class Download:
                     if _is_fatal_http(e):
                         self._fatal = FatalError(f"HTTP {e.code} {e.reason}")
                         self._halt.set()
-                    elif e.code in (429, 503) and self._shed_connection():
+                    elif e.code in (429, 503) and self._shed_connection(seg):
                         # "Too many requests": the server wants fewer
                         # connections. Hand this piece to the others.
                         log.info("server asked for fewer connections (%s) "
                                  "for %s", e.code, redact(self.url))
+                        seg = None         # may already be someone else's
                         break
                     elif not self._backoff(retries := retries + 1,
                                            _retry_after(e)):
@@ -631,11 +663,15 @@ class Download:
         self._halt.wait(max(min(30, 2 ** attempt), at_least))
         return True
 
-    def _shed_connection(self) -> bool:
+    def _shed_connection(self, seg: Segment) -> bool:
         """True if this connection should close because others are still
-        running (the server is rate-limiting us)."""
+        running (the server is rate-limiting us). Its piece is given up in
+        the same step, so the last connection always stays."""
         with self._lock:
-            return sum(1 for s in self.segments if s.active) > 1
+            if sum(1 for s in self.segments if s.active) <= 1:
+                return False
+            seg.active = False
+            return True
 
     def _fetch(self, seg: Segment, fh) -> None:
         url = self.final_url or self.url

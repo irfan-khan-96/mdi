@@ -196,10 +196,13 @@ class App(Flows):
                 continue
             try:
                 self.manager.add(u, save_dir=save_dir, connections=conns,
-                                 quality=quality, source="playlist")
+                                 quality=quality, source="playlist",
+                                 save=False)
                 added += 1
             except ValueError:
                 pass
+        if added:
+            self.manager.save()
         self._refresh_rows()
         return added
 

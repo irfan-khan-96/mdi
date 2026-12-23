@@ -150,7 +150,13 @@ def sha(path):
 class EngineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.min_split = engine.MIN_SPLIT
         engine.MIN_SPLIT = 256 * 1024
+        # other test files share this server and its settings
+        Handler.ranges, Handler.delay, Handler.slow_offset = True, 0.0, None
+        Handler.etag, Handler.fail_first = '"v1"', 0
+        Handler.lie_total, Handler.max_inflight = False, None
+        Handler.drop_probes = 0
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         cls.server.daemon_threads = True
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
@@ -158,6 +164,7 @@ class EngineTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        engine.MIN_SPLIT = cls.min_split
         cls.server.shutdown()
 
     def setUp(self):

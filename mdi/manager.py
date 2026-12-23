@@ -72,7 +72,13 @@ class Manager:
         self.downloads: list[Download] = []
         self._lock = threading.RLock()
         self._stop = threading.Event()
-        self._load()
+        self._loaded = False
+        for _ in range(5):
+            if self._load():
+                break
+            time.sleep(0.1)              # held by another program: try again
+        else:
+            log.warning("the download list can't be read yet")
         apply_speed_limit(self.settings["speed_limit"])
         self._thread = threading.Thread(target=self._loop, daemon=True,
                                         name="scheduler")
@@ -83,8 +89,9 @@ class Manager:
             filename: str | None = None, save_dir: str | None = None,
             connections: int | None = None, start: bool = True,
             quality: str | None = None,
-            source: str = "user") -> Download:
-        """Raises ValueError for anything that isn't a plain http(s) URL."""
+            source: str = "user", save: bool = True) -> Download:
+        """Raises ValueError for anything that isn't a plain http(s) URL.
+        Pass ``save=False`` when adding many, then call save() once."""
         url = check_url(url)
         d = Download(url, save_dir or self.settings["download_dir"],
                      connections or self.settings["connections"],
@@ -96,7 +103,8 @@ class Manager:
             self.downloads.append(d)
         log.info("added (%s) %s%s", source, redact(url),
                  " with cookies" if "Cookie" in d.headers else "")
-        self.save()
+        if save:
+            self.save()
         return d
 
     def resume(self, d: Download) -> None:
@@ -247,17 +255,23 @@ class Manager:
         self.save()
 
     # ---- persistence ----------------------------------------------------
-    def _load(self) -> None:
+    def _load(self) -> bool:
+        """False if the file exists but can't be read right now. Until it
+        can, save() won't replace it."""
         try:
             with open(self.store_path, encoding="utf-8") as f:
                 data = json.load(f)
+        except FileNotFoundError:
+            self._loaded = True                 # first run
+            return True
         except OSError:
-            return                              # first run
+            return False
         except ValueError:
             data = None
+        self._loaded = True
         if not isinstance(data, dict):
             self._set_aside()
-            return
+            return True
         s = data.get("settings")
         s = s if isinstance(s, dict) else {}
         records = data.get("downloads")
@@ -272,15 +286,18 @@ class Manager:
             limit = 0.0
         self.settings["speed_limit"] = round(max(0.0, min(10000.0, limit)), 1)
         self.settings["watch_clipboard"] = s.get("watch_clipboard") is True
+        saved = []
         for rec in records:
             try:
                 rec = dict(rec)
                 check_url(rec["url"])
                 rec["headers"] = clean_headers(
                     unprotect(rec.get("headers"), {}))
-                self.downloads.append(Download.from_dict(rec))
+                saved.append(Download.from_dict(rec))
             except (KeyError, TypeError, ValueError) as e:
                 log.warning("skipped corrupt saved download: %s", e)
+        self.downloads[:0] = saved     # before any added while it was locked
+        return True
 
     def _set_aside(self) -> None:
         """Keep an unreadable state file for recovery instead of letting
@@ -302,6 +319,10 @@ class Manager:
 
     def _save(self) -> None:
         with self._lock:  # also serialises concurrent writers
+            if not self._loaded:
+                if not self._load():
+                    raise OSError("the saved list can't be read yet")
+                apply_speed_limit(self.settings["speed_limit"])
             records = []
             for d in self.downloads:
                 if d.status == COMPLETED and d.headers:

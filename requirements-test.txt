@@ -1,0 +1,9 @@
+# Test-only tools. The app itself needs none of these.
+pytest>=9
+pytest-cov
+pytest-randomly
+pytest-timeout
+certifi
+yt-dlp
+yt-dlp-ejs
+pillow
