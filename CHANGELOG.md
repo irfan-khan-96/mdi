@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.4
 
 - **Quick pause.** Pausing a download that has stalled no longer takes up to 30 seconds. A download you pause just before closing stays paused.
 - **More links work.** Links with non-English characters, and links with a user name and password in them.
