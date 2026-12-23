@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.3
 
 - **Same file name.** Two downloads with the same name that start together no longer write into one file.
 - **Your list is safe.** If another program is holding MDI's saved list at startup, the list is no longer replaced by an empty one. It comes back by itself.

@@ -49,7 +49,7 @@ a workaround · **Low** cosmetic or rare.
 ## Critical
 
 ### BUG-01 Two downloads with the same file name can overwrite each other
-- **Fixed (not released yet):** The name is claimed by creating its `.part` file in one step (`reserve_path`). The 60-pair check went from 9 bad pairs to 0. A download whose `.part` was deleted picks a new name if another one has taken it.
+- **Fixed in 1.8.3:** The name is claimed by creating its `.part` file in one step (`reserve_path`). The 60-pair check went from 9 bad pairs to 0. A download whose `.part` was deleted picks a new name if another one has taken it.
 - **Where:** `mdi/engine.py:496` (name chosen) and `:503` (file created); `unique_path` at `:256`
 - **Steps:** Add two links that end in the same name (`/1/image.bin`, `/2/image.bin`), or the same link twice, so both start together.
 - **Result:** Both choose the same path and write into one `.part`. In 60 natural tries (3 MB files, no thread tricks) 9 went wrong: 8 left **no** intact file and 1 left one of two. In 8 of the 9 both rows said "Completed".
@@ -57,7 +57,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_two_downloads_of_the_same_name_at_once`
 
 ### BUG-02 A briefly locked `mdi.json` wipes the list and settings
-- **Fixed (not released yet):** MDI tries for half a second, then starts without the list and never saves over the file until it could be read. The saved list then comes back by itself, together with anything added meanwhile.
+- **Fixed in 1.8.3:** MDI tries for half a second, then starts without the list and never saves over the file until it could be read. The saved list then comes back by itself, together with anything added meanwhile.
 - **Where:** `mdi/manager.py:254` (`except OSError: return  # first run`)
 - **Steps:** Have another program (antivirus, backup, sync) hold `%APPDATA%\MDI\mdi.json` while MDI starts, then let go.
 - **Result:** MDI starts empty and within 10 s saves that empty list over the real one. No copy is kept.
@@ -65,7 +65,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_list_locked_at_start_isnt_lost`
 
 ### BUG-33 A shortened partial file is resumed with zeros in it
-- **Fixed (not released yet):** A `.part` shorter than the file starts over from zero.
+- **Fixed in 1.8.3:** A `.part` shorter than the file starts over from zero.
 - **Where:** `mdi/engine.py:506-508`
 - **Steps:** Pause a download. Something cuts its `.part` short (disk repair, a sync tool, a restore). Resume.
 - **Result:** The file is stretched back to full size, the missing part is zeros, and the download says "Completed".
@@ -75,7 +75,7 @@ a workaround · **Low** cosmetic or rare.
 ## High
 
 ### BUG-03 Download fails when the server says "slow down" to every connection
-- **Fixed (not released yet):** A connection gives up its piece in the same locked step in which it checks that others are still running.
+- **Fixed in 1.8.3:** A connection gives up its piece in the same locked step in which it checks that others are still running.
 - **Where:** `mdi/engine.py:610` and `:634` (`_shed_connection`)
 - **Steps:** Download with 8 connections from a server that answers 429 (or 503) to all of them at the same moment and works again right after.
 - **Result:** Each connection sees the others still active and leaves, so none is left: "all connections failed". It happened 20 times out of 20 when the replies arrived together.
@@ -83,7 +83,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_all_connections_told_to_slow_down_at_once`
 
 ### BUG-04 Adding a big playlist freezes the window
-- **Fixed (not released yet):** The list is saved once per playlist instead of once per video.
+- **Fixed in 1.8.3:** The list is saved once per playlist instead of once per video.
 - **Where:** `mdi/gui.py:187` (`add_many`) calling `mdi/manager.py:99` (`self.save()` for every item)
 - **Steps:** Add a playlist of 1000 videos (MDI's own maximum).
 - **Result:** The whole, growing list is written to disk 1000 times on the window's thread: 25 s frozen on this PC.
@@ -91,7 +91,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_adding_a_big_playlist_doesnt_freeze_the_window`
 
 ### BUG-05 Pausing or closing while the server is busy ends in an error
-- **Fixed (not released yet):** Stopping during the first retries ends as paused, or continues next time after closing.
+- **Fixed in 1.8.3:** Stopping during the first retries ends as paused, or continues next time after closing.
 - **Where:** `mdi/engine.py:468-469` (`or self._halt.wait(...)`: `raise`)
 - **Steps:** Start a download while the server is unreachable or answers 503. Within the first 14 s press Pause, or close MDI.
 - **Result:** The download becomes "error". After closing, it does **not** continue by itself next time, although the close dialog promises that.
