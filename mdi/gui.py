@@ -15,7 +15,7 @@ from tkinter import messagebox, ttk
 from . import clipwatch, media, selfupdate, updater
 from .advice import explain
 from .dialogs import (AboutDialog, AddDialog, FixDialog, SettingsDialog,
-                      open_path, reveal)
+                      open_or_explain, open_path, reveal)
 from .engine import (COMPLETED, DOWNLOADING, ERROR, PAUSED, QUEUED, Download,
                      sanitize_filename)
 from .flows import Flows
@@ -279,9 +279,11 @@ class App(Flows):
         items = self.selected()
         if items and items[0].path:
             d = items[0]
-            reveal(d.path if d.status == COMPLETED else d.save_dir)
+            open_or_explain(self.root, reveal,
+                            d.path if d.status == COMPLETED else d.save_dir)
         else:
-            open_path(self.manager.settings["download_dir"])
+            open_or_explain(self.root, open_path,
+                            self.manager.settings["download_dir"])
 
     def toggle(self):
         items = self.selected()
@@ -312,8 +314,8 @@ class App(Flows):
     def activate(self):
         """Enter / double-click: open it, fix it, or start it."""
         for d in self.selected()[:1]:
-            if d.status == COMPLETED and d.path and os.path.exists(d.path):
-                open_path(d.path)
+            if d.status == COMPLETED and d.path:
+                open_or_explain(self.root, open_path, d.path)
             elif d.status == ERROR:
                 FixDialog(self, d)
             elif d.status != DOWNLOADING:
@@ -429,7 +431,13 @@ class App(Flows):
             if (old is not None and key is not None and old[0] == key
                     and old[1][0] == i + 1):
                 continue                     # idle, unchanged, same place
-            values = (i + 1,) + self._row(d)  # numbered from 1
+            try:
+                values = (i + 1,) + self._row(d)     # numbered from 1
+            except Exception:  # noqa: BLE001 - the others must still show
+                if old is None:
+                    log.exception("can't show download %s", d.id)
+                values = (i + 1, d.filename or d.id, "?", "", "", "", "",
+                          "Damaged entry")
             if old is None or not self.tree.exists(d.id):
                 if not self.tree.exists(d.id):
                     # at its own position, so an undo puts it back in place
@@ -494,7 +502,7 @@ class App(Flows):
             if action == "fix" and d.status == ERROR:
                 FixDialog(self, d)
             elif action == "reveal" and d.path and os.path.exists(d.path):
-                reveal(d.path)
+                open_or_explain(self.root, reveal, d.path)
 
 
     def _draw_segments(self):

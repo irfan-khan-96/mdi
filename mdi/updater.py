@@ -24,7 +24,7 @@ import tempfile
 import time
 import zipfile
 
-from .safety import app_dir, get_logger
+from .safety import app_dir, get_logger, is_recent
 
 log = get_logger()
 
@@ -197,7 +197,8 @@ def update(current: str | None, force: bool = False) -> str | None:
     None if already up to date / not due. Raises on failure."""
     state = load_state()
     now = time.time()
-    if not force and now - state.get("checked", 0) < (
+    if not force and is_recent(
+            state.get("checked"), now,
             RETRY_AFTER_ERROR if state.get("error") else CHECK_EVERY):
         return None
     try:

@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 
 import pytest
-from conftest import bug, sha, stop_manager, wait_for
+from conftest import sha, stop_manager, wait_for
 
 from mdi import engine, media
 from mdi import manager as mgr
@@ -210,7 +210,6 @@ def test_spaces_around_a_link_are_trimmed(manager):
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1:abc/x",
                                  "http://127.0.0.1:99999/x"])
-@bug(28, "impossible ports are accepted")
 def test_impossible_port_is_refused_at_once(manager, url):
     with pytest.raises(ValueError):
         manager().add(url, start=False)
@@ -474,3 +473,30 @@ def test_video_progress_from_an_older_version(manager, make_download):
     d = make_download("v.mp4", COMPLETED, size=1000, kind="media").to_dict()
     del d["media_got"]
     assert Download.from_dict(d).downloaded == 1000
+
+
+@pytest.mark.parametrize("field,value", [
+    ("size", "1000"), ("etag", 5), ("status", None), ("error", []),
+    ("added", "x"), ("path", 7), ("resumable", "yes"), ("quality", {})])
+def test_a_wrong_type_doesnt_lose_the_entry(manager, tmp_path, field, value):
+    rec = dict(Download("http://127.0.0.1:9/ok", "d").to_dict(),
+               status=PAUSED)
+    write_state(tmp_path, {"settings": {}, "downloads": [
+        dict(rec, **{field: value})]})
+    m = manager()
+    m._stop.set()
+    assert [d.url for d in m.downloads] == [rec["url"]]
+    assert getattr(m.downloads[0], field) != value
+
+
+@pytest.mark.parametrize("saved,want", [
+    (0.04, 0.04), (0.001, 0.01), (float("nan"), 0.0), (2.5, 2.5)])
+def test_small_saved_limits(manager, tmp_path, saved, want):
+    write_state(tmp_path, {"settings": {"speed_limit": saved}})
+    assert manager().settings["speed_limit"] == want
+
+
+def test_usual_ports_are_accepted():
+    for url in ("http://a.test/", "http://a.test:/", "http://a.test:65535/",
+                "http://[::1]:8080/x"):
+        assert mgr.check_url(url) == url

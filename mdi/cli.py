@@ -21,6 +21,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output-dir", default=None)
     p.add_argument("-n", "--connections", type=int, default=None)
     args = p.parse_args(argv)
+    # A pipe or an old console can't show every file name; print ? instead.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
 
     m = Manager(os.path.join(app_dir(), "cli.json"))
     m.settings["max_parallel"] = 1

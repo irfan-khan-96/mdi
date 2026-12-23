@@ -14,7 +14,7 @@ import time
 import zipfile
 
 import pytest
-from conftest import bug, wait_for
+from conftest import wait_for
 
 from mdi import (__version__, addons, advice, cli, clipwatch, engine, install,
                  media, nmhost, safety, selfupdate, texts, updater, winshell)
@@ -89,7 +89,6 @@ def test_versions_compare_as_numbers(monkeypatch):
     assert selfupdate.check() == "1.10.0"
 
 
-@bug(27, "a check time in the future stops checks")
 def test_check_works_after_the_clock_was_wrong(monkeypatch):
     """The PC's clock was once years ahead; checks must not stop until then."""
     release(monkeypatch, "v99.0.0")
@@ -98,7 +97,6 @@ def test_check_works_after_the_clock_was_wrong(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["yesterday", None, [1]])
-@bug(27, "a damaged check time raises", TypeError)
 def test_check_never_raises_on_a_damaged_state_file(monkeypatch, bad):
     release(monkeypatch, "v99.0.0")
     selfupdate._save_state({"checked": bad})
@@ -195,7 +193,6 @@ def test_damaged_ytdlp_copy_isnt_used(monkeypatch):
     assert updater.activate() is None
 
 
-@bug(27, "a check time in the future stops checks")
 def test_ytdlp_check_works_after_the_clock_was_wrong(monkeypatch):
     ytdlp_release(monkeypatch, "2099.01.01", fake_ytdlp("2099.01.01"))
     updater._save_state({"checked": time.time() + 5 * 365 * 86400})
@@ -574,7 +571,6 @@ def test_cli_downloads_what_was_asked_first(server, tmp_path):
     assert ok == [0]
 
 
-@bug(30, "printing the path crashes")
 def test_cli_output_with_a_unicode_name_in_a_pipe(server, tmp_path):
     server.add("/a.bin", b"x", headers={
         "Content-Disposition": "attachment; filename*=UTF-8''%E6%96%87.bin"})
@@ -609,7 +605,6 @@ def test_fmt_eta(s, text):
      "change_folder"),
     ("[WinError 3] The system cannot find the path: 'D:\\\\ssl\\\\x'",
      "change_folder")])
-@bug(20, "rules also match the file path")
 def test_words_in_the_file_name_dont_confuse_the_advice(error, action):
     assert advice.explain(error)[1] == action
 
@@ -681,7 +676,6 @@ def test_what_the_clipboard_watch_offers(text, offered):
 # ----------------------------------------------------------- notifications
 
 @WIN
-@bug(26, "emoji count double", ValueError)
 def test_notification_with_long_emoji_text(monkeypatch):
     """Windows counts UTF-16 units; emoji are two each. The shell call is
     replaced so nothing pops up."""

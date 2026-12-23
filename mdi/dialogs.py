@@ -13,7 +13,8 @@ from tkinter import filedialog, messagebox, ttk
 from . import media
 from .advice import ACTION_LABELS, explain
 from .engine import Download
-from .manager import apply_speed_limit
+from .manager import apply_speed_limit, clean_limit
+from .texts import sentence
 
 if TYPE_CHECKING:
     from .gui import App
@@ -61,6 +62,18 @@ def reveal(path: str) -> None:
         subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
     else:
         open_path(os.path.dirname(path))
+
+
+def open_or_explain(window, action, path: str) -> None:
+    """Open a file or folder; if that fails, say why instead of nothing."""
+    try:
+        action(path)
+    except OSError as e:
+        gone = not os.path.exists(path)
+        messagebox.showerror(
+            "MDI", "This doesn't exist any more. It may have been moved, "
+            f"renamed or deleted:\n\n{path}" if gone else
+            f"Couldn't open {path}\n\n{e.strerror or e}", parent=window)
 
 
 def on_enter(window: tk.Toplevel, action) -> None:
@@ -199,7 +212,7 @@ class AddDialog(tk.Toplevel):
                                  save_dir=self.dir.get().strip() or None,
                                  connections=conns)
         except ValueError as e:
-            messagebox.showerror("MDI", str(e).capitalize() + ".",
+            messagebox.showerror("MDI", sentence(e),
                                  parent=self)
             return
         self.destroy()
@@ -397,6 +410,9 @@ class SettingsDialog(tk.Toplevel):
         b.grid(row=5, column=0, columnspan=3, sticky="e", pady=(10, 0))
         ttk.Button(b, text="Save", command=self._ok).pack(side="left", padx=4)
         ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left")
+        on_enter(self, self._ok)
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.focus_set()
         self.grab_set()
 
     def _browse(self):
@@ -431,6 +447,6 @@ def parse_limit(text: str, old: float) -> float:
     if not text:
         return 0.0
     try:
-        return round(max(0.0, min(10000.0, float(text))), 1)
+        return clean_limit(text)
     except ValueError:
         return old

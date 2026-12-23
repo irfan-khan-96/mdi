@@ -19,7 +19,7 @@ import sys
 import time
 
 from . import __version__
-from .safety import app_dir, get_logger
+from .safety import app_dir, get_logger, is_recent
 
 log = get_logger()
 
@@ -84,7 +84,8 @@ def check(force: bool = False) -> str | None:
     global latest_known
     state = load_state()
     now = time.time()
-    if not force and now - state.get("checked", 0) < (
+    if not force and is_recent(
+            state.get("checked"), now,
             RETRY_AFTER_ERROR if state.get("error") else CHECK_EVERY):
         return available()
     try:

@@ -30,6 +30,14 @@ DEFAULT_SETTINGS = {
 MB = 1024 * 1024
 
 
+def clean_limit(value) -> float:
+    """A speed limit in MB/s, two decimals; 0 = off. Raises ValueError."""
+    mb = float(value)
+    if mb != mb:
+        raise ValueError("not a number")
+    return max(0.01, round(min(10000.0, mb), 2)) if mb > 0 else 0.0
+
+
 def apply_speed_limit(mb_per_s: float) -> None:
     from .engine import LIMITER
     LIMITER.set(mb_per_s * MB)
@@ -302,10 +310,10 @@ class Manager:
         self.settings["connections"] = _clamp(s.get("connections"), 1, 32, 8)
         self.settings["max_parallel"] = _clamp(s.get("max_parallel"), 1, 10, 3)
         try:
-            limit = float(s.get("speed_limit") or 0)
+            limit = clean_limit(s.get("speed_limit") or 0)
         except (TypeError, ValueError):
             limit = 0.0
-        self.settings["speed_limit"] = round(max(0.0, min(10000.0, limit)), 1)
+        self.settings["speed_limit"] = limit
         self.settings["watch_clipboard"] = s.get("watch_clipboard") is True
         saved = []
         for rec in records:

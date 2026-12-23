@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Missing files.** Opening a file or folder that was moved or deleted now says so. If the folder is deleted while a download is paused, it's made again.
+- **File names.** Accented names that some sites send in an unusual way come out right, and long names with emoji can be saved.
+- **Slow speed limits.** Limits below 0.05 MB/s work instead of meaning "no limit".
+- **Settings keys.** Esc closes Settings and Enter saves.
+- **Clearer errors.** Words in a file's name no longer lead to the wrong advice, and links with an impossible port are refused at once.
+- **Sturdier.** One damaged entry no longer hides the whole list, a wrong PC clock no longer stops update checks, speed is never negative, and the command line copes with any file name.
+
 ## 1.8.4
 
 - **Quick pause.** Pausing a download that has stalled no longer takes up to 30 seconds. A download you pause just before closing stays paused.

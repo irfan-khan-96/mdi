@@ -13,7 +13,7 @@ from .engine import ERROR, Download
 from .manager import partial_files
 from .safety import check_url, credentials_for, get_logger
 from .texts import (JS_ENGINE_STEP, addon_link_text, addon_question,
-                    js_setup_steps, status_notes, update_question)
+                    js_setup_steps, status_notes, update_question, sentence)
 
 log = get_logger()
 
@@ -39,7 +39,7 @@ class Flows:
             try:
                 new = check_url(url)
             except ValueError as e:
-                messagebox.showerror("MDI", str(e).capitalize() + ".")
+                messagebox.showerror("MDI", sentence(e))
                 return
             # Cookies were captured for the old site: never send them to
             # a different one.

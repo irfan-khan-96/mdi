@@ -47,10 +47,35 @@ def check_url(url) -> str:
     if not p.hostname:
         raise ValueError("URL has no host name")
     try:
+        p.port
+    except ValueError:
+        raise ValueError("URL has an impossible port number") from None
+    try:
         ascii_url(url)
     except UnicodeError:
         raise ValueError("URL has an invalid host name") from None
     return url
+
+
+def utf16_len(text: str) -> int:
+    """Length as Windows counts it: an emoji is two."""
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def cut_utf16(text: str, most: int) -> str:
+    """At most ``most`` of Windows' characters, never half an emoji."""
+    if utf16_len(text) <= most:
+        return text
+    raw = text.encode("utf-16-le", "surrogatepass")[:most * 2]
+    return raw.decode("utf-16-le", "ignore")
+
+
+def is_recent(checked, now: float, interval: float) -> bool:
+    """True if the saved time of the last check is less than ``interval``
+    ago. Damaged values and times in the future (the clock was wrong)
+    count as never."""
+    return (isinstance(checked, (int, float)) and
+            0 <= now - checked < interval)
 
 
 def ascii_url(url: str) -> str:

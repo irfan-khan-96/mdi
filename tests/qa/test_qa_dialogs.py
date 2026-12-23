@@ -3,7 +3,6 @@
 import threading
 
 import pytest
-from conftest import bug
 
 from mdi import dialogs, engine, flows, media, selfupdate, updater
 from mdi.dialogs import (AboutDialog, AddDialog, FixDialog, SettingsDialog,
@@ -51,7 +50,6 @@ def test_add_refuses_and_stays_open(env, url):
     assert dlg.winfo_exists()
 
 
-@bug(32, "capitalize() lower-cases URL")
 def test_add_error_text_reads_well(env):
     dlg = add(env, "")
     env.click("Start", dlg)
@@ -259,7 +257,6 @@ def test_settings_browse(env, tmp_path):
     assert folder.get() == str(tmp_path)
 
 
-@bug(31, "Settings ignores Esc")
 def test_settings_escape_closes_like_the_other_dialogs(env):
     dlg, (folder, *_) = settings(env)
     env.key(folder, "<Escape>")
@@ -275,12 +272,10 @@ def test_parse_limit(text, mb):
 
 
 @pytest.mark.parametrize("text", ["0.04", "0.01"])
-@bug(25, "tiny limits round to unlimited")
 def test_a_tiny_limit_isnt_turned_into_no_limit(text):
     assert parse_limit(text, 0) > 0
 
 
-@bug(25, "nan becomes 10000")
 def test_nan_isnt_a_limit():
     assert parse_limit("nan", 2.0) == 2.0
 
@@ -480,3 +475,15 @@ def test_run_in_background(env):
 
 
 assert COMPLETED and PAUSED
+
+
+def test_settings_keys_work_without_clicking_first(env):
+    """Right after opening: Esc closes, Enter saves."""
+    dlg, _ = settings(env)
+    assert dlg.focus_lastfor() is dlg
+    env.key(dlg, "<Escape>")
+    assert not env.dialogs()
+    dlg, (_, conns, *_) = settings(env)
+    env.type_into(conns, "4")
+    env.key(conns, "<Return>")
+    assert not env.dialogs() and env.m.settings["connections"] == 4

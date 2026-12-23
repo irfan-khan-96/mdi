@@ -14,6 +14,8 @@ import queue
 import sys
 import threading
 
+from .safety import cut_utf16
+
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 APP_ID = "MDI.Downloader"
 IS_WIN = sys.platform == "win32"
@@ -165,8 +167,8 @@ class Notifier:
         self._payload = payload
         nid = self._nid()
         nid.uFlags = 0x01 | 0x02 | 0x04 | 0x10      # MESSAGE|ICON|TIP|INFO
-        nid.szInfoTitle = title[:63]
-        nid.szInfo = text[:255]
+        nid.szInfoTitle = cut_utf16(title, 63)
+        nid.szInfo = cut_utf16(text, 255)
         nid.dwInfoFlags = 0x04 | 0x20               # NIIF_USER|LARGE_ICON
         nid.hBalloonIcon = self._big_icon
         if not self._icon_added:

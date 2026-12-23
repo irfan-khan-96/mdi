@@ -55,6 +55,12 @@ def close_text(active: int) -> str:
             "from where they stopped the next time you open MDI.")
 
 
+def sentence(e: Exception) -> str:
+    """An error text as a sentence; unlike capitalize() it keeps "URL"."""
+    text = str(e)
+    return text[:1].upper() + text[1:] + "."
+
+
 def undo_text(n: int) -> str:
     what = "download" if n == 1 else f"{n} downloads"
     return f"Removed {what} · Undo (Ctrl+Z)"

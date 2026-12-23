@@ -5,7 +5,7 @@ import threading
 import time
 
 import pytest
-from conftest import bug, close_window, FakeNotifier, sha
+from conftest import close_window, FakeNotifier, sha
 
 from mdi import addons, dialogs, engine, gui, media, selfupdate, texts
 from mdi.engine import COMPLETED, DOWNLOADING, ERROR, PAUSED, QUEUED
@@ -91,7 +91,6 @@ def test_finished_video_shows_100_percent_after_reopening(
     assert env2.rows()[0][3] in ("100.0%", "100%")
 
 
-@bug(29, "one bad record stops the list")
 def test_one_damaged_entry_doesnt_hide_the_rest(filled, make_download):
     """A hand-edited or damaged list where one size is text."""
     bad = make_download("bad", PAUSED)
@@ -324,7 +323,6 @@ def test_enter_on_each_state(filled, make_download, tmp_path):
     assert isinstance(env.dialog(), dialogs.FixDialog)
 
 
-@bug(21, "Enter does nothing for a missing file")
 def test_opening_a_finished_file_that_was_moved_says_so(filled, make_download,
                                                         tmp_path):
     d = make_download("gone", COMPLETED, path=str(tmp_path / "gone"))
@@ -354,7 +352,6 @@ def test_open_folder(filled, make_download, tmp_path):
         arg == os.path.dirname(p.save_dir)
 
 
-@bug(21, "a missing folder is only logged")
 def test_open_folder_that_no_longer_exists_says_so(filled, monkeypatch):
     """os.startfile raises for a missing folder."""
     def startfile(p):
@@ -919,3 +916,24 @@ def test_password_isnt_shown(filled, make_download):
     env.refresh()
     assert "hunter2" not in env.cell(d, "name")
     assert "hunter2" not in env.app.detail_label.cget("text")
+
+
+@pytest.mark.parametrize("error,word", [
+    (FileNotFoundError(2, "not found"), "exist any more"),
+    (PermissionError(13, "Access is denied"), "Access is denied")])
+def test_a_file_that_wont_open_is_explained(filled, make_download, tmp_path,
+                                            monkeypatch, error, word):
+    f = tmp_path / "f.bin"
+    if isinstance(error, PermissionError):
+        f.write_bytes(b"x")
+    d = make_download("f.bin", COMPLETED, path=str(f))
+    env = filled(d)
+    env.refresh()
+    env.select(d)
+
+    def startfile(p):
+        raise error
+    monkeypatch.setattr(dialogs.os, "startfile", startfile)
+    env.key(env.tree, "<Return>")
+    assert env.boxes.of("showerror")
+    assert word in env.boxes.text() and str(f) in env.boxes.text()

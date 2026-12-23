@@ -35,9 +35,9 @@ from collections import deque
 from dataclasses import dataclass
 
 from . import __version__
-from .safety import (ascii_url, credentials_for, get_logger, is_downgrade,
+from .safety import (ascii_url, credentials_for, cut_utf16, get_logger, is_downgrade,
                      login_header, mark_of_the_web, redact, split_login,
-                     strip_spoofing)
+                     strip_spoofing, utf16_len)
 
 log = get_logger()
 
@@ -189,10 +189,10 @@ def sanitize_filename(name: str) -> str:
                                       *(f"COM{i}" for i in range(1, 10)),
                                       *(f"LPT{i}" for i in range(1, 10))}:
         name = "_" + name
-    if len(name) > 200:                 # shorten, but keep the extension
+    if utf16_len(name) > 200:           # shorten, but keep the extension
         base, ext = os.path.splitext(name)
-        ext = ext[:20]
-        name = base[:200 - len(ext)].rstrip(" .") + ext
+        ext = cut_utf16(ext, 20)
+        name = cut_utf16(base, 200 - utf16_len(ext)).rstrip(" .") + ext
     return name or "download"
 
 
@@ -210,7 +210,12 @@ def filename_from_response(headers, url: str) -> str:
     m = re.search(r'filename\s*=\s*"([^"]+)"', cd, re.I) or \
         re.search(r"filename\s*=\s*([^;]+)", cd, re.I)
     if m:
-        return sanitize_filename(m.group(1).strip())
+        name = m.group(1).strip()
+        try:      # many servers send plain UTF-8, which arrives as Latin-1
+            name = name.encode("latin-1").decode("utf-8")
+        except UnicodeError:
+            pass                       # it really was something else
+        return sanitize_filename(name)
     path = urllib.parse.urlparse(url).path
     return sanitize_filename(urllib.parse.unquote(path.rsplit("/", 1)[-1]))
 
@@ -369,6 +374,7 @@ class Download:
         self._halt.clear()
         self._fatal = None
         self.error = ""
+        self._samples.clear()
         self.status = DOWNLOADING
         self._thread = threading.Thread(target=self._run, daemon=True,
                                         name=f"dl-{self.id}")
@@ -443,10 +449,12 @@ class Download:
     def from_dict(cls, d: dict) -> "Download":
         dl = cls(d["url"], d["save_dir"], d.get("connections", 8),
                  d.get("headers"), d.get("filename"), d["id"])
-        for k in ("path", "size", "resumable", "etag", "last_modified",
-                  "status", "error", "added", "kind", "media_stem",
-                  "quality"):
-            if k in d:
+        for k, kinds in (("path", str), ("size", int), ("resumable", bool),
+                         ("etag", str), ("last_modified", str),
+                         ("status", str), ("error", str),
+                         ("added", (int, float)), ("kind", str),
+                         ("media_stem", str), ("quality", str)):
+            if isinstance(d.get(k), kinds):    # else keep the default
                 setattr(dl, k, d[k])
         dl.segments = [Segment(*s) for s in d.get("segments", [])]
         got = d.get("media_got")
@@ -552,8 +560,7 @@ class Download:
         self.size, self.resumable = info.size, info.resumable
         self.etag, self.last_modified = info.etag, info.last_modified
 
-        if not self.path:
-            os.makedirs(self.save_dir, exist_ok=True)
+        os.makedirs(self.save_dir, exist_ok=True)   # may be gone by now
         if not self.segments:
             self._check_disk_space()
         if not self.path:
@@ -620,6 +627,9 @@ class Download:
 
     def _sample_speed(self) -> None:
         now, got = time.monotonic(), self.downloaded
+        if self._samples and got < self._samples[-1][1]:
+            self._samples.clear()          # it started over from zero
+            self.speed = 0.0
         self._samples.append((now, got))
         t0, b0 = self._samples[0]
         if now - t0 > 0.5:

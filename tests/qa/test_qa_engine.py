@@ -8,7 +8,7 @@ import threading
 import time
 
 import pytest
-from conftest import bug, sha, wait_for
+from conftest import sha, wait_for
 
 from mdi import engine, safety
 from mdi.advice import explain
@@ -309,7 +309,6 @@ def test_pausing_a_stalled_connection_is_quick(server, get):
 
 # -------------------------------------------------------------------- speed
 
-@bug(24, "speed goes negative after a restart from zero")
 def test_speed_is_never_negative():
     """After a restart from byte 0 the count drops; speed must not."""
     d = Download("http://x/", ".")
@@ -361,8 +360,7 @@ def test_sanitize_filename(bad, good):
 
 
 @pytest.mark.parametrize("name", ["x" * 500 + ".tar", "文" * 400 + ".zip",
-                                  pytest.param(
-    "😀" * 200 + ".mp4", marks=bug(26, "emoji count double on NTFS")), "n" * 199 + "." + "e" * 300])
+                                  "😀" * 200 + ".mp4", "n" * 199 + "." + "e" * 300])
 def test_long_names_can_be_created(tmp_path, name):
     """NTFS allows 255 UTF-16 units, and MDI adds " (1)" and ".part"."""
     safe = sanitize_filename(name)
@@ -385,7 +383,6 @@ def test_name_from_headers(header, name):
     assert got == name
 
 
-@bug(23, "raw UTF-8 file names are garbled")
 def test_utf8_name_sent_raw(server, get):
     """Many servers put UTF-8 straight into filename="..."; browsers cope."""
     raw = "résumé 文件.pdf".encode().decode("latin-1")
@@ -527,8 +524,7 @@ def test_folder_that_cannot_be_created(server, get, tmp_path):
     assert explain(d.error)[1] == "change_folder", d.error
 
 
-@pytest.mark.parametrize("known_size", [True, pytest.param(
-    False, marks=bug(22, "a missing folder gets the wrong advice"))])
+@pytest.mark.parametrize("known_size", [True, False])
 def test_folder_deleted_while_paused(server, get, known_size):
     data = b"x" * 300_000
     gate = threading.Event()
@@ -704,3 +700,33 @@ def test_pausing_a_stall_never_looks_finished(server, get, length):
 def test_write_errors_arent_blamed_on_the_connection():
     advice, action = explain("couldn't write the file: [Errno 22] Invalid")
     assert "disk" in advice and action == "retry"
+
+
+def test_latin1_name_sent_raw(server, get):
+    """The older convention must keep working next to raw UTF-8."""
+    d = get(server.add("/f", b"%PDF", headers={
+        "Content-Disposition": 'attachment; filename="r\xe9sum\xe9.pdf"'}))
+    assert d.filename == "r\xe9sum\xe9.pdf"
+
+
+def test_shortening_never_splits_an_emoji():
+    for n in range(195, 206):
+        name = sanitize_filename("x" * (n % 2) + "\U0001f600" * n + ".mp4")
+        name.encode("utf-8")                  # half an emoji would raise
+        assert name.endswith("\U0001f600.mp4")
+
+
+def test_folder_deleted_while_paused_is_made_again(server, get):
+    data = os.urandom(300_000)
+    gate = threading.Event()
+    d = get(server.add("/f.bin", data, gate=gate, ranges=False, length=False),
+            run=False)
+    wait_for(lambda: d.path and os.path.exists(d.part_path))
+    d.pause()
+    gate.set()
+    d.join(10)
+    os.remove(d.part_path)
+    os.rmdir(d.save_dir)
+    d.start()
+    d.join(30)
+    finished(d, data)

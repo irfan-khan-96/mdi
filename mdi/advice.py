@@ -76,9 +76,13 @@ _RULES = [
 _DISK = re.compile(r"need (\d+) mb, (\d+) mb free")
 
 
+# Paths quoted in system errors; words in them say nothing about the cause.
+_PATH = re.compile(r"(?<!\w)(?:'[^']*[\\/][^']*'|\"[^\"]*[\\/][^\"]*\")")
+
+
 def explain(error: str, kind: str = "file") -> tuple[str, str | None]:
     """Return (advice, action) for an error message."""
-    low = (error or "").lower()
+    low = _PATH.sub("", (error or "").lower())
     m = _DISK.search(low)
     if m:
         need, free = (int(x) for x in m.groups())
