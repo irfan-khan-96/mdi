@@ -36,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
             m.shutdown()
             print(f"Error: {e}")
             return 2
+    for other in m.downloads:        # interrupted ones wait for their turn
+        if other is not d:
+            m.pause(other)
     try:
         while d.status in (QUEUED, DOWNLOADING) or d.is_running:
             time.sleep(0.5)

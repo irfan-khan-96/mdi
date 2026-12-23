@@ -91,7 +91,6 @@ def test_add_cancel_and_escape(env):
     assert env.m.downloads == [] and not env.dialogs()
 
 
-@bug(9, "Enter on Cancel starts the download")
 def test_enter_on_the_cancel_button_doesnt_start(env):
     """Tab to Cancel and press Enter."""
     dlg = add(env, "http://127.0.0.1:9/a")
@@ -234,7 +233,6 @@ def test_settings_are_clamped(env, conns, par, want):
 
 
 @pytest.mark.parametrize("bad", ["", "abc"])
-@bug(13, "a bad number silently drops the next one")
 def test_one_bad_setting_doesnt_discard_the_next(env, bad):
     """Connections is blank or nonsense; the other number was changed."""
     env.m.settings["max_parallel"] = 3
@@ -313,7 +311,6 @@ def test_fix_close_and_escape(env, make_download):
     assert d.status == ERROR and not env.dialogs()
 
 
-@bug(9, "Enter on Close runs the fix")
 def test_fix_enter_on_close_doesnt_run_the_fix(env, make_download, tmp_path):
     """The "Start over" fix deletes the partial file."""
     part = tmp_path / "f.bin.part"

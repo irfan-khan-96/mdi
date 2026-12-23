@@ -46,9 +46,11 @@ log = get_logger()
 
 
 class App(Flows):
-    COLUMNS = (("num", "#", 36), ("name", "File", 300),
-               ("size", "Size", 80), ("progress", "Progress", 70), ("speed", "Speed", 90),
-               ("eta", "Time left", 70), ("conns", "Conn.", 45),
+    # Together with the scrollbar these just fit the 900 px window; the file
+    # name gets whatever a wider window adds.
+    COLUMNS = (("num", "#", 36), ("name", "File", 250),
+               ("size", "Size", 70), ("progress", "Progress", 62), ("speed", "Speed", 76),
+               ("eta", "Time left", 62), ("conns", "Conn.", 45),
                ("status", "Status", 264))
 
     def __init__(self, root: tk.Tk, manager: Manager):
@@ -87,8 +89,8 @@ class App(Flows):
                              minwidth=36 if key == "num" else 20)
         sb = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")      # first, so it's never cut off
         self.tree.pack(side="left", fill="both", expand=True)
-        sb.pack(side="left", fill="y")
         # Status colours: only rows that need attention stand out.
         for status, colour in ((DOWNLOADING, "#1a5fb4"), (ERROR, "#c01c28"),
                                (PAUSED, "#77767b")):
@@ -101,8 +103,10 @@ class App(Flows):
                         ("<space>", self.toggle),
                         ("<Return>", self.activate),
                         ("<Control-a>", self.select_all),
+                        ("<Control-Lock-A>", self.select_all),
                         ("<Escape>", lambda: self.tree.selection_set(())),
-                        ("<Control-o>", self.open_folder)):
+                        ("<Control-o>", self.open_folder),
+                        ("<Control-Lock-O>", self.open_folder)):
             self.tree.bind(key, lambda e, fn=fn: (fn(), "break")[1])
         for key in ("<Down>", "<Up>"):
             self.tree.bind(key, self._arrow_from_nothing)
@@ -140,9 +144,10 @@ class App(Flows):
         self._update_busy = False
         self._update_shown: str | None = None
 
-        root.bind("<Control-v>", lambda e: self.add())
-        root.bind("<Control-n>", lambda e: self.add())
-        root.bind("<Control-z>", lambda e: self.undo())
+        # With Caps Lock on, Windows reports the capital letter.
+        for key, fn in (("v", self.add), ("n", self.add), ("z", self.undo)):
+            for seq in (f"<Control-{key}>", f"<Control-Lock-{key.upper()}>"):
+                root.bind(seq, lambda e, fn=fn: fn())
         root.bind("<F1>", lambda e: messagebox.showinfo(
             "Keyboard shortcuts", SHORTCUTS_HELP, parent=root))
         root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -300,8 +305,9 @@ class App(Flows):
     def select_all(self):
         self.tree.selection_set(self.tree.get_children())
 
-    def _on_double(self, _event):
-        self.activate()
+    def _on_double(self, event):
+        if self.tree.identify_row(event.y):   # not the header or below
+            self.activate()
 
     def activate(self):
         """Enter / double-click: open it, fix it, or start it."""
@@ -338,6 +344,11 @@ class App(Flows):
         self.taskbar.clear()
         self.notifier.close()
 
+    def _reopen(self):
+        """Carry on after _shutdown() because MDI isn't closing after all."""
+        self.notifier = Notifier()
+        self.manager.start_queue()
+
     # ---- periodic refresh -------------------------------------------------
     def _row(self, d: Download) -> tuple:
         got = d.downloaded
@@ -347,12 +358,15 @@ class App(Flows):
         status = d.status.capitalize()
         if d.kind == "media" and d.status == DOWNLOADING:
             status = "Downloading (video)"
+        if d.status == DOWNLOADING and d.pausing:
+            status = "Pausing…"
         if d.status == ERROR:
             # First sentence only; the full advice is shown below the list.
             status = "⚠ " + explain(d.error, d.kind)[0].split(". ")[0].rstrip(".") + "."
         elif d.status != COMPLETED and d.size and not d.resumable and got:
             status += " (no resume)"
-        return (d.filename or d.url.rsplit("/", 1)[-1] or d.url,
+        return (d.filename or d.shown_url.rsplit("/", 1)[-1] or
+                d.shown_url,
                 fmt_size(d.size) if d.size is not None else
                 (fmt_size(got) if got else "?"),
                 pct,
@@ -498,7 +512,7 @@ class App(Flows):
                      "  Double-click the download to fix it.")
         else:
             self.detail_label.config(
-                text=f"{d.url}  →  {d.path or d.save_dir}")
+                text=f"{d.shown_url}  →  {d.path or d.save_dir}")
         w, h = c.winfo_width(), int(c["height"])
         done_color = "#2e9e4f" if d.status == COMPLETED else "#3a7bd5"
         if d.status == COMPLETED:

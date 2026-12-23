@@ -40,6 +40,9 @@ _RULES = [
     (r"http (?:error )?(408|425|429|5\d\d)\b",
      "The site is busy or having problems. Try again in a few minutes.",
      "retry"),
+    (r"errno 28\b|no space left",
+     "There's no space left on this disk. Free some up or choose another "
+     "folder.", "change_folder"),
     (r"certificate|ssl",
      "The site's security certificate couldn't be verified, so MDI "
      "stopped to keep you safe. Check your PC's date and time.", "retry"),
@@ -51,6 +54,9 @@ _RULES = [
     (r"winerror (3|123|267)\b|errno 30\b|read-only file system",
      "MDI can't save to this folder. It may not exist any more, or its "
      "name isn't valid.", "change_folder"),
+    (r"couldn't write the file",
+     "MDI couldn't write to this disk. Check that it's still connected.",
+     "retry"),
     (r"refused (insecure )?redirect",
      "The site tried to send the download somewhere unsafe, so MDI "
      "blocked it.", None),

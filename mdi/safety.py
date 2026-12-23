@@ -46,7 +46,51 @@ def check_url(url) -> str:
         raise ValueError("only http:// and https:// links are supported")
     if not p.hostname:
         raise ValueError("URL has no host name")
+    try:
+        ascii_url(url)
+    except UnicodeError:
+        raise ValueError("URL has an invalid host name") from None
     return url
+
+
+def ascii_url(url: str) -> str:
+    """The form sent over the network: ``http://\u00fc.de/\u00fc`` becomes
+    ``http://xn--tda.de/%C3%BC``. Plain links come back unchanged."""
+    if url.isascii():
+        return url
+
+    def quoted(text: str) -> str:
+        return re.sub(r"[^\x00-\x7f]+",
+                      lambda m: urllib.parse.quote(m[0]), text)
+    p = urllib.parse.urlsplit(url)
+    login, at, host = p.netloc.rpartition("@")
+    if not host.isascii():
+        name, colon, port = host.partition(":")
+        host = name.encode("idna").decode() + colon + port
+    return urllib.parse.urlunsplit((p.scheme, quoted(login) + at + host,
+                                    quoted(p.path), quoted(p.query),
+                                    quoted(p.fragment)))
+
+
+def split_login(url: str) -> tuple[str, str | None]:
+    """``http://user:password@host/`` -> the link without it, and it."""
+    p = urllib.parse.urlsplit(url)
+    login, at, host = p.netloc.rpartition("@")
+    if not at:
+        return url, None
+    return urllib.parse.urlunsplit(p._replace(netloc=host)), login
+
+
+def join_login(url: str, login: str) -> str:
+    p = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit(p._replace(netloc=f"{login}@{p.netloc}"))
+
+
+def login_header(login: str) -> dict:
+    user, _, password = login.partition(":")
+    raw = ":".join(map(urllib.parse.unquote, (user, password)))
+    return {"Authorization": "Basic " +
+            base64.b64encode(raw.encode("utf-8")).decode()}
 
 
 def clean_headers(headers) -> dict:
@@ -61,7 +105,7 @@ def clean_headers(headers) -> dict:
             continue
         if name == "Referer":
             try:
-                v = check_url(v)
+                v = ascii_url(check_url(v))
             except ValueError:
                 continue
         out[name] = v
@@ -83,8 +127,9 @@ def redact(url: str) -> str:
 
 def same_host(a: str, b: str) -> bool:
     try:
-        return (urllib.parse.urlsplit(a).hostname or "").lower() == \
-               (urllib.parse.urlsplit(b).hostname or "").lower()
+        a, b = (urllib.parse.urlsplit(ascii_url(u)).hostname or ""
+                for u in (a, b))
+        return a.lower() == b.lower()
     except ValueError:
         return False
 

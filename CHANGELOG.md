@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Quick pause.** Pausing a download that has stalled no longer takes up to 30 seconds. A download you pause just before closing stays paused.
+- **More links work.** Links with non-English characters, and links with a user name and password in them.
+- **Clearer list.** The columns and the scrollbar fit the window, finished videos show 100% after a restart, and a failed download keeps its reason when you press Pause or undo a removal.
+- **Safer clicks and keys.** Enter on Cancel or Close no longer starts the main action, double-clicking a column header no longer opens a file, and shortcuts work with Caps Lock on.
+- **Better messages.** A full or disconnected disk is no longer reported as a dropped connection. If the update installer can't start, MDI says so and stays open.
+- **Smaller fixes.** Settings no longer ignores one number because another is wrong, removing a video no longer deletes the files of the same video added again, and the command line starts with the download you asked for.
+
 ## 1.8.3
 
 - **Same file name.** Two downloads with the same name that start together no longer write into one file.

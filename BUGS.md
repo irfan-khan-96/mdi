@@ -1,6 +1,6 @@
 # Bugs found by the test suite
 
-Version tested: 1.8.2. The three critical and three high bugs are fixed;
+Version tested: 1.8.2. All critical, high and medium bugs are fixed;
 the line numbers below are from before that. Every open bug has at least one
 test marked `xfail(strict=True)` with its number: once a bug is fixed, that
 test starts "unexpectedly passing", the run fails, and the mark must go.
@@ -17,21 +17,21 @@ a workaround · **Low** cosmetic or rare.
 | 03 | High, **fixed** | Download fails when the server says "slow down" to every connection |
 | 04 | High, **fixed** | Adding a big playlist freezes the window (25 s for 1000 videos) |
 | 05 | High, **fixed** | Pausing or closing while the server is busy turns the download into an error |
-| 06 | Medium | Finished videos show 0.0% after MDI is reopened |
-| 07 | Medium | Updating: if the installer can't start, MDI just disappears |
-| 08 | Medium | Links with non-English characters fail |
-| 09 | Medium | Enter on Cancel / Close does the opposite |
-| 10 | Medium | Double-clicking a column header or empty space opens the selected file |
-| 11 | Medium | A download paused just before closing starts again next time |
-| 12 | Medium | Pausing a stalled download takes up to 30 s |
-| 13 | Medium | Settings: one bad number silently discards the next one |
-| 14 | Medium | Removing a video can delete the partial files of the same video added again |
-| 15 | Medium | Ctrl+V and the other Ctrl shortcuts don't work with Caps Lock on |
-| 16 | Medium | Command line: an older interrupted download blocks the new one |
-| 17 | Medium | Pause, or Remove + Undo, turns a failed download into "Paused" |
-| 18 | Medium | Links with `user:password@` fail |
-| 19 | Medium | A full disk is reported as "The connection dropped" |
-| 34 | Medium | The Status column runs past the right edge of the window |
+| 06 | Medium, **fixed** | Finished videos show 0.0% after MDI is reopened |
+| 07 | Medium, **fixed** | Updating: if the installer can't start, MDI just disappears |
+| 08 | Medium, **fixed** | Links with non-English characters fail |
+| 09 | Medium, **fixed** | Enter on Cancel / Close does the opposite |
+| 10 | Medium, **fixed** | Double-clicking a column header or empty space opens the selected file |
+| 11 | Medium, **fixed** | A download paused just before closing starts again next time |
+| 12 | Medium, **fixed** | Pausing a stalled download takes up to 30 s |
+| 13 | Medium, **fixed** | Settings: one bad number silently discards the next one |
+| 14 | Medium, **fixed** | Removing a video can delete the partial files of the same video added again |
+| 15 | Medium, **fixed** | Ctrl+V and the other Ctrl shortcuts don't work with Caps Lock on |
+| 16 | Medium, **fixed** | Command line: an older interrupted download blocks the new one |
+| 17 | Medium, **fixed** | Pause, or Remove + Undo, turns a failed download into "Paused" |
+| 18 | Medium, **fixed** | Links with `user:password@` fail |
+| 19 | Medium, **fixed** | A full disk is reported as "The connection dropped" |
+| 34 | Medium, **fixed** | The Status column runs past the right edge of the window |
 | 20 | Low | Words in the file name can trigger the wrong advice |
 | 21 | Low | Opening a missing file or folder does nothing, without a message |
 | 22 | Low | Folder deleted while paused: the advice is "Try again", which can't work |
@@ -101,6 +101,7 @@ a workaround · **Low** cosmetic or rare.
 ## Medium
 
 ### BUG-06 Finished videos show 0.0% after reopening
+- **Fixed (not released yet):** Progress is saved. Finished videos from older versions show 100% too.
 - **Where:** `mdi/engine.py:385` (`to_dict` has no `_media_got`), shown at `mdi/gui.py:341`
 - **Steps:** Download a video, close MDI, open it again.
 - **Result:** Status "Completed", progress "0.0%". A paused video also loses its progress figure.
@@ -108,6 +109,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_finished_video_shows_100_percent_after_reopening`, `test_finished_video_still_counts_as_complete_after_restart`
 
 ### BUG-07 Updating: if the installer can't start, MDI just disappears
+- **Fixed (not released yet):** MDI stays open, says why, offers the update again and the downloads continue.
 - **Where:** `mdi/flows.py:132-137`
 - **Steps:** Click Update while antivirus or a policy blocks the new installer.
 - **Result:** MDI saves, closes, and nothing else happens. The reason is only in the log.
@@ -115,6 +117,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_installer_that_wont_start_is_reported`
 
 ### BUG-08 Links with non-English characters fail
+- **Fixed (not released yet):** Links are encoded when they are sent; impossible host names are refused at once.
 - **Where:** `mdi/safety.py:35` (`check_url` returns them unchanged) and `mdi/engine.py:161`
 - **Steps:** Add `http://host/файл.txt`.
 - **Result:** "The download stopped unexpectedly"; the detail is a Python `UnicodeEncodeError`. Trying again never helps.
@@ -122,6 +125,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_link_with_unicode_characters`
 
 ### BUG-09 Enter on Cancel / Close does the opposite
+- **Fixed (not released yet):** Enter presses the button that has the focus.
 - **Where:** `mdi/dialogs.py:124` (Add) and `:249` (Fix)
 - **Steps:** Open Add download, press Tab until Cancel is focused, press Enter. In the Fix dialog do the same on Close.
 - **Result:** The download starts. In the Fix dialog the fix runs; for "Start over" and "Choose folder" that deletes the partial file.
@@ -129,6 +133,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_enter_on_the_cancel_button_doesnt_start`, `test_fix_enter_on_close_doesnt_run_the_fix`
 
 ### BUG-10 Double-clicking beside the rows opens the selected file
+- **Fixed (not released yet):** Only a double-click on a row counts.
 - **Where:** `mdi/gui.py:300` (`_on_double`)
 - **Steps:** Select a finished download and double-click a column header or the empty area.
 - **Result:** The file opens; for an `.exe` that runs it.
@@ -136,6 +141,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_double_click_beside_the_rows_does_nothing`
 
 ### BUG-11 A download paused just before closing starts again next time
+- **Fixed (not released yet):** A download you paused stays paused.
 - **Where:** `mdi/manager.py:245-246`
 - **Steps:** Press Pause, then close MDI before the connections have stopped.
 - **Result:** It is saved as "queued" and downloads again on the next start.
@@ -143,6 +149,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_paused_just_before_closing_stays_paused`
 
 ### BUG-12 Pausing a stalled download takes up to 30 s
+- **Fixed (not released yet):** Pausing closes the connections, so it takes a fraction of a second. While a server hasn't answered at all yet it can still take up to 30 s; the row then says "Pausing…". Videos (yt-dlp) are unchanged.
 - **Where:** `mdi/engine.py:674` (blocking read, `TIMEOUT = 30`)
 - **Steps:** The server stops sending without closing the connection. Press Pause.
 - **Result:** The row keeps saying "Downloading" until the socket times out. Closing MDI then freezes the window for up to 5 s.
@@ -150,6 +157,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_pausing_a_stalled_connection_is_quick`
 
 ### BUG-13 One bad number in Settings silently discards the next one
+- **Fixed (not released yet):** Each number is read separately.
 - **Where:** `mdi/dialogs.py:399-403`
 - **Steps:** In Settings clear "Connections per download", change "Downloads at the same time" to 6, Save.
 - **Result:** The dialog closes as if saved, but the second number is unchanged.
@@ -157,6 +165,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_one_bad_setting_doesnt_discard_the_next`
 
 ### BUG-14 Removing a video can delete the same video's new partial files
+- **Fixed (not released yet):** Clean-up leaves files alone that a download in the list uses, or may use because it is the same video.
 - **Where:** `mdi/manager.py:152` (`discard`), `mdi/media.py:238` (`leftovers`)
 - **Steps:** Remove an unfinished video, add the same link again within 10 s.
 - **Result:** When the undo time ends, the clean-up deletes the new download's partial files, because both share a name.
@@ -164,6 +173,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_removing_a_video_spares_the_same_video_added_again`
 
 ### BUG-15 Ctrl shortcuts don't work with Caps Lock on
+- **Fixed (not released yet):** The capital letters are bound for Caps Lock.
 - **Where:** `mdi/gui.py:103-105` and `:143-145`
 - **Steps:** Turn Caps Lock on, press Ctrl+V.
 - **Result:** Nothing. Tk reports "V", but only `<Control-v>` is bound. Ctrl+N, Z, A and O are bound the same way. (Tested by sending Tk the real key code with the Caps Lock bit, not by pressing the physical key.)
@@ -171,6 +181,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_ctrl_shortcuts_with_caps_lock_on`
 
 ### BUG-16 Command line: an older interrupted download blocks the new one
+- **Fixed (not released yet):** Older entries are paused until you ask for them again.
 - **Where:** `mdi/cli.py:25-34`
 - **Steps:** `python -m mdi.cli A`, Ctrl+C, then `python -m mdi.cli B`.
 - **Result:** A is downloaded first, while B shows "0 B/?" with no explanation.
@@ -178,6 +189,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_cli_downloads_what_was_asked_first`
 
 ### BUG-17 Pause, or Remove + Undo, turns a failed download into "Paused"
+- **Fixed (not released yet):** Only waiting and running downloads can be paused.
 - **Where:** `mdi/engine.py:362`
 - **Steps:** Select all and press Pause with a failed download in the list; or remove a failed download and undo.
 - **Result:** The error, its explanation and its fix button are gone.
@@ -185,6 +197,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_pausing_a_failed_download_keeps_the_reason`, `test_undo_of_a_failed_download_keeps_the_failure`, `test_pause_button_leaves_a_failed_download_failed`
 
 ### BUG-18 Links with `user:password@` fail
+- **Fixed (not released yet):** Name and password are sent the way browsers do, only to that site. In `mdi.json` they are encrypted, and forgotten once the file is complete. The window doesn't show them.
 - **Where:** `mdi/safety.py:44-49`, `mdi/engine.py:156`
 - **Steps:** Add `http://me:secret@host/file.zip`.
 - **Result:** "Couldn't reach the website" or a similar error after about 14 s of retries.
@@ -192,6 +205,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_link_with_a_user_name_and_password`
 
 ### BUG-19 A full disk is reported as "The connection dropped"
+- **Fixed (not released yet):** Write errors stop the download at once, with advice about the disk.
 - **Where:** `mdi/engine.py:619` (all `OSError`s are treated as network errors)
 - **Steps:** The disk fills up, or the drive is unplugged, during a download.
 - **Result:** Each connection retries for about 2.5 minutes, then the advice blames the connection.
@@ -199,6 +213,7 @@ a workaround · **Low** cosmetic or rare.
 - **Tests:** `test_disk_fills_up_during_the_download`
 
 ### BUG-34 The Status column runs past the right edge of the window
+- **Fixed (not released yet):** The columns fit, and the scrollbar, which was pushed out of view as well, is always visible. A few long messages are still shortened; the full text is below the list.
 - **Where:** `mdi/gui.py:84-87` (column widths; only `name` stretches), window size at `:57`
 - **Steps:** Open MDI at its default size with a failed download in the list.
 - **Result:** The end of the message is cut off ("The file isn't at this address any n"), and there is no horizontal scrollbar. Found on the screenshots of the live run.

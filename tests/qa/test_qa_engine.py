@@ -1,6 +1,7 @@
 """Downloads against a real local server: integrity, retries, resume, names
 and disk trouble."""
 
+import base64
 import builtins
 import os
 import threading
@@ -9,7 +10,7 @@ import time
 import pytest
 from conftest import bug, sha, wait_for
 
-from mdi import engine
+from mdi import engine, safety
 from mdi.advice import explain
 from mdi.engine import (COMPLETED, ERROR, MIN_SPLIT, PAUSED, QUEUED, Download,
                         FatalError, RateLimiter, Segment, filename_from_response,
@@ -288,7 +289,6 @@ def test_resume_pressed_while_still_stopping(server, get):
     finished(d, data)
 
 
-@bug(17, "pause turns a failed download into a paused one")
 def test_pausing_a_failed_download_keeps_the_reason():
     d = Download("http://x/", ".")
     d.status, d.error = ERROR, "HTTP 404 Not Found"
@@ -296,7 +296,6 @@ def test_pausing_a_failed_download_keeps_the_reason():
     assert d.status == ERROR
 
 
-@bug(12, "pause waits for the 30 s socket timeout")
 def test_pausing_a_stalled_connection_is_quick(server, get):
     """The server stops sending. Pause shouldn't wait for the 30 s timeout."""
     d = get(server.add("/f.bin", b"x" * 3 * MB, gate=threading.Event()),
@@ -395,7 +394,6 @@ def test_utf8_name_sent_raw(server, get):
     assert d.filename == "résumé 文件.pdf"
 
 
-@bug(8, "links with non-ASCII characters fail")
 def test_link_with_unicode_characters(server, get):
     data = b"hello"
     server.add("/%D1%84%D0%B0%D0%B9%D0%BB.txt", data)
@@ -403,7 +401,6 @@ def test_link_with_unicode_characters(server, get):
     assert (d.status, d.filename) == (COMPLETED, "файл.txt"), d.error
 
 
-@bug(18, "user:password@ links fail")
 def test_link_with_a_user_name_and_password(server, get, quick):
     server.add("/f.bin", b"hello")
     url = server.url("/f.bin").replace("http://", "http://me:secret@")
@@ -550,7 +547,6 @@ def test_folder_deleted_while_paused(server, get, known_size):
         d.error
 
 
-@bug(19, "write errors are reported as a dropped connection")
 def test_disk_fills_up_during_the_download(server, get, quick, monkeypatch):
     class Full:
         def __init__(self, f):
@@ -644,3 +640,67 @@ def test_wrong_state_shapes_are_rejected():
             Download.from_dict(bad)
     with pytest.raises(FatalError):
         raise engine.WebPageError("is a FatalError")
+
+
+def test_login_in_the_link(server, get):
+    """Every connection sends it, the way browsers do, and never elsewhere."""
+    data = os.urandom(3 * MB)
+    server.add("/f.bin", data)
+    url = server.url("/f.bin").replace("http://", "http://m%C3%A9:se%40cret@")
+    d = get(url)
+    finished(d, data)
+    want = "Basic " + base64.b64encode("mé:se@cret".encode()).decode()
+    assert len(server.seen) > 1
+    assert {h.get("Authorization") for _, _, h, _ in server.seen} == {want}
+    assert "cret" not in d.shown_url
+
+    server.seen.clear()
+    server.add("/away", redirect=server.url("/f.bin", host="localhost"))
+    d = get(server.url("/away").replace("http://", "http://me:secret@"))
+    finished(d, data)
+    elsewhere = [h for host, _, h, _ in server.seen if host == "localhost"]
+    assert elsewhere and not any("Authorization" in h for h in elsewhere)
+
+
+@pytest.mark.parametrize("url,sent", [
+    ("http://a.test/x?q=1#f", "http://a.test/x?q=1#f"),
+    ("http://bücher.de:81/ü?q=ф&a=%20", "http://xn--bcher-kva.de:81/%C3%BC?q=%D1%84&a=%20"),
+    ("http://ü:p@a.test/", "http://%C3%BC:p@a.test/")])
+def test_what_is_sent_for_a_unicode_link(url, sent):
+    assert safety.ascii_url(url) == sent
+
+
+def test_host_name_that_cannot_exist_is_refused():
+    with pytest.raises(ValueError, match="host name"):
+        safety.check_url("http://" + "ü" * 70 + ".de/")
+
+
+def test_same_site_in_both_spellings_keeps_cookies():
+    assert safety.same_host("http://bücher.de/", "http://xn--bcher-kva.de/x")
+    assert not safety.same_host("http://bücher.de/", "http://bucher.de/")
+
+
+@pytest.mark.parametrize("length", [True, False])
+def test_pausing_a_stall_never_looks_finished(server, get, length):
+    """Without a known size, the end of the data means "done". The end that
+    comes from pausing must not."""
+    data = os.urandom(3 * MB)
+    gate = threading.Event()
+    url = server.add("/f.bin", data, gate=gate, ranges=False, length=length)
+    server.routes["/f.bin"].before = None
+    d = get(url, run=False)
+    wait_for(lambda: d.downloaded > 0 or not d.is_running)
+    time.sleep(0.2)
+    d.pause()
+    d.join(3)
+    if d.status != COMPLETED:            # (it may have finished before)
+        assert d.status == PAUSED
+        gate.set()
+        d.start()
+        d.join(30)
+    finished(d, data)
+
+
+def test_write_errors_arent_blamed_on_the_connection():
+    advice, action = explain("couldn't write the file: [Errno 22] Invalid")
+    assert "disk" in advice and action == "retry"

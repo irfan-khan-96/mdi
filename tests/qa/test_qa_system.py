@@ -553,7 +553,6 @@ def test_cli_ctrl_c_then_resume(server, tmp_path, monkeypatch, capsys):
     assert (tmp_path / "o" / "f.bin").read_bytes() == data
 
 
-@bug(16, "older queued downloads go first")
 def test_cli_downloads_what_was_asked_first(server, tmp_path):
     """An interrupted earlier download must not hold up the new one."""
     from mdi.manager import Manager

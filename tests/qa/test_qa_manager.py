@@ -233,7 +233,6 @@ def test_running_download_continues_next_time(manager, server):
     assert sha(d2.path) == sha(data)
 
 
-@bug(11, "shutdown re-queues a paused download")
 def test_paused_just_before_closing_stays_paused(manager, server):
     gate = threading.Event()
     m = manager()
@@ -279,7 +278,6 @@ def test_undo_restores_place_and_state(manager, make_download):
     assert [(d.id, d.status, d.error) for d in m.downloads] == before
 
 
-@bug(17, "undo turns a failed download into a paused one")
 def test_undo_of_a_failed_download_keeps_the_failure(manager, make_download):
     m = manager()
     d = make_download("x", ERROR, error="HTTP 404 Not Found")
@@ -304,7 +302,6 @@ def test_discard_deletes_partial_but_not_finished_files(manager, tmp_path,
     assert not done.exists()
 
 
-@bug(14, "clean-up deletes files another entry uses")
 def test_removing_a_video_spares_the_same_video_added_again(
         manager, tmp_path, make_download):
     """Remove a video, add it again within the undo time: the clean-up of
@@ -403,7 +400,6 @@ def test_quality_is_checked(manager):
                  quality="audio").quality == "audio"
 
 
-@bug(6, "video progress is not saved")
 def test_finished_video_still_counts_as_complete_after_restart(
         manager, make_download):
     m = manager()
@@ -429,3 +425,52 @@ def test_partial_files(make_download, tmp_path):
 
 
 assert stop_manager
+
+
+def test_password_in_a_link_is_encrypted_and_forgotten(manager, server):
+    m = manager()
+    url = server.add("/f.bin", b"x").replace("http://", "http://me:hunter2@")
+    d = m.add(url, start=False)
+    text = open(m.store_path, encoding="utf-8").read()
+    if sys.platform == "win32":
+        assert "hunter2" not in text
+    assert manager().downloads[0].url == url
+    m.resume(d)
+    wait_for(lambda: d.status == COMPLETED)
+    m.save()
+    assert "hunter2" not in d.url
+    assert json.load(open(m.store_path, encoding="utf-8"))[
+        "downloads"][0]["login"] is None
+
+
+def test_cleanup_waits_for_no_names_when_the_video_was_added_again(
+        manager, tmp_path, make_download):
+    """The new entry hasn't asked the site yet, so it has no file names."""
+    m = manager()
+    stem = str(tmp_path / "Clip [abc]")
+    old = make_download("Clip.mp4", PAUSED, kind="media", media_stem=stem)
+    m.downloads.append(old)
+    taken = m.take([old])
+    m.downloads.append(Download(old.url, str(tmp_path)))
+    part = tmp_path / "Clip [abc].f399.mp4.part"
+    part.write_bytes(b"x")
+    m.discard(taken)
+    assert part.exists()
+    m.downloads.clear()
+    m.discard(taken)
+    assert not part.exists()
+
+
+def test_the_queue_can_go_on_after_shutdown(manager, server):
+    m = manager()
+    d = m.add(server.add("/f.bin", b"x"), start=False)
+    m.shutdown()
+    m.resume(d)
+    m.start_queue()
+    wait_for(lambda: d.status == COMPLETED)
+
+
+def test_video_progress_from_an_older_version(manager, make_download):
+    d = make_download("v.mp4", COMPLETED, size=1000, kind="media").to_dict()
+    del d["media_got"]
+    assert Download.from_dict(d).downloaded == 1000

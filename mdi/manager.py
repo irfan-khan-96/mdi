@@ -16,7 +16,7 @@ import time
 
 from .engine import COMPLETED, DOWNLOADING, PAUSED, QUEUED, Download
 from .safety import (app_dir, check_url, clean_headers, get_logger,  # noqa: F401
-                     protect, redact, unprotect)
+                     join_login, protect, redact, split_login, unprotect)
 
 log = get_logger()
 
@@ -80,6 +80,11 @@ class Manager:
         else:
             log.warning("the download list can't be read yet")
         apply_speed_limit(self.settings["speed_limit"])
+        self.start_queue()
+
+    def start_queue(self) -> None:
+        """Also continues after shutdown(), if MDI stays open after all."""
+        self._stop.clear()
         self._thread = threading.Thread(target=self._loop, daemon=True,
                                         name="scheduler")
         self._thread.start()
@@ -172,7 +177,21 @@ class Manager:
                 if delete_finished:
                     _delete([d.path])
             else:
-                _delete(partial_files(d))
+                _delete(self._unused(d))
+
+    def _unused(self, d: Download) -> list[str]:
+        """Partial files of the removed ``d``, except those a download in
+        the list still needs: the same video added again uses the same
+        ones, even before it knows their names."""
+        with self._lock:
+            others = list(self.downloads)
+        if d.kind == "media" and any(o.url == d.url and o.status != COMPLETED
+                                     for o in others):
+            return []
+        needed = {os.path.normcase(p) for o in others
+                  if o.status != COMPLETED for p in partial_files(o)}
+        return [p for p in partial_files(d)
+                if os.path.normcase(p) not in needed]
 
     def find(self, url: str) -> Download | None:
         with self._lock:
@@ -245,13 +264,15 @@ class Manager:
         self._stop.set()
         with self._lock:
             running = [d for d in self.downloads if d.is_running]
+        paused = [d for d in running if d.pausing]    # the user's choice
         for d in running:
             d.pause()
         deadline = time.time() + 5
         for d in running:
             d.join(timeout=max(0.0, deadline - time.time()))
             if d.status in (PAUSED, DOWNLOADING):
-                d.status = QUEUED   # pick up again on next launch
+                # the others are picked up again on next launch
+                d.status = PAUSED if d in paused else QUEUED
         self.save()
 
     # ---- persistence ----------------------------------------------------
@@ -290,6 +311,9 @@ class Manager:
         for rec in records:
             try:
                 rec = dict(rec)
+                login = unprotect(rec.get("login"))
+                if isinstance(login, str):
+                    rec["url"] = join_login(rec["url"], login)
                 check_url(rec["url"])
                 rec["headers"] = clean_headers(
                     unprotect(rec.get("headers"), {}))
@@ -325,9 +349,11 @@ class Manager:
                 apply_speed_limit(self.settings["speed_limit"])
             records = []
             for d in self.downloads:
-                if d.status == COMPLETED and d.headers:
-                    d.headers = {}           # cookies no longer needed
+                if d.status == COMPLETED:    # secrets no longer needed
+                    d.headers, d.url = {}, d.shown_url
                 rec = d.to_dict()
+                rec["url"], login = split_login(d.url)
+                rec["login"] = protect(login)
                 rec["headers"] = protect(d.headers)
                 records.append(rec)
             data = {"settings": self.settings, "downloads": records}

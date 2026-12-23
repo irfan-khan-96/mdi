@@ -23,6 +23,7 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
 import ssl
 import threading
 import time
@@ -34,8 +35,9 @@ from collections import deque
 from dataclasses import dataclass
 
 from . import __version__
-from .safety import (credentials_for, get_logger, is_downgrade,
-                     mark_of_the_web, redact, strip_spoofing)
+from .safety import (ascii_url, credentials_for, get_logger, is_downgrade,
+                     login_header, mark_of_the_web, redact, split_login,
+                     strip_spoofing)
 
 log = get_logger()
 
@@ -162,7 +164,7 @@ def _request(url: str, headers: dict, start: int | None = None,
     h = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity", **headers}
     if start is not None:
         h["Range"] = f"bytes={start}-{'' if end is None else end}"
-    return OPENER.open(urllib.request.Request(url, headers=h),
+    return OPENER.open(urllib.request.Request(ascii_url(url), headers=h),
                        timeout=TIMEOUT)
 
 
@@ -325,6 +327,7 @@ class Download:
         self.added = time.time()
         self.kind = "file"   # "media" = handed to yt-dlp (see media.py)
         self._media_got = 0
+        self._responses: set = set()      # being read right now
 
         self._lock = threading.Lock()
         self._halt = threading.Event()
@@ -375,8 +378,31 @@ class Download:
         self._resume_after_stop = False
         if self.is_running:
             self._halt.set()
-        elif self.status in (QUEUED, ERROR):
+            self._cut_connections()
+        elif self.status == QUEUED:
             self.status = PAUSED
+
+    @property
+    def pausing(self) -> bool:
+        """Pause was pressed, but its connections haven't stopped yet."""
+        return (self.is_running and self._halt.is_set() and
+                self._fatal is None and not self._resume_after_stop)
+
+    def _cut_connections(self) -> None:
+        """Wake connections that are waiting for a silent server; otherwise
+        they'd only notice the pause at the socket timeout."""
+        with self._lock:
+            responses = list(self._responses)
+        for r in responses:
+            try:       # Windows ignores a mere shutdown() here
+                socket.close(r.fp.raw._sock.detach())
+            except (AttributeError, OSError, ValueError):
+                pass                       # finished meanwhile
+
+    @property
+    def shown_url(self) -> str:
+        """The link without a password in it."""
+        return split_login(self.url)[0]
 
     def resume(self) -> None:
         """Queue it again. If it is still winding down from a pause, it
@@ -410,6 +436,7 @@ class Download:
             "segments": segs, "status": self.status, "error": self.error,
             "added": self.added, "kind": self.kind,
             "media_stem": self.media_stem, "quality": self.quality,
+            "media_got": self._media_got,
         }
 
     @classmethod
@@ -422,6 +449,10 @@ class Download:
             if k in d:
                 setattr(dl, k, d[k])
         dl.segments = [Segment(*s) for s in d.get("segments", [])]
+        got = d.get("media_got")
+        if dl.kind == "media" and dl.status == COMPLETED:
+            got = dl.size                  # older versions didn't save it
+        dl._media_got = got if isinstance(got, int) else 0
         if dl.status == DOWNLOADING:   # app was closed / crashed mid-way
             dl.status = QUEUED
         return dl
@@ -472,13 +503,19 @@ class Download:
                 if self.status == PAUSED:
                     self.status = QUEUED
 
+    def _source(self) -> tuple[str, dict]:
+        """The link to ask for and its headers. A user name and password in
+        the link are sent the way browsers do."""
+        url, login = split_login(self.url)
+        return url, {**self.headers, **(login_header(login) if login else {})}
+
     def _probe_with_retry(self) -> ProbeResult:
         """The first request gets the same patience as the rest: dropped
         connections and busy servers (429/5xx) are retried. Raises Stopped
         if the download is paused meanwhile."""
         for attempt in range(1, 5):
             try:
-                return probe(self.url, self.headers)
+                return probe(*self._source())
             except FatalError:
                 raise
             except (OSError, http.client.HTTPException) as e:
@@ -511,7 +548,7 @@ class Download:
 
         self.final_url = info.final_url
         self._req_headers = credentials_for(self.url, info.final_url,
-                                            self.headers)
+                                            self._source()[1])
         self.size, self.resumable = info.size, info.resumable
         self.etag, self.last_modified = info.etag, info.last_modified
 
@@ -699,6 +736,15 @@ class Download:
             fh.truncate(0)
             r = _request(url, headers)
 
+        with self._lock:
+            self._responses.add(r)
+        try:
+            self._read(r, seg, fh)
+        finally:
+            with self._lock:
+                self._responses.discard(r)
+
+    def _read(self, r, seg: Segment, fh) -> None:
         with r:
             fh.seek(seg.pos)
             while not self._halt.is_set():
@@ -709,6 +755,8 @@ class Download:
                 want = CHUNK if end is None else min(CHUNK, end - seg.pos + 1)
                 data = r.read(LIMITER.read_size(want))
                 if not data:
+                    if self._halt.is_set():    # cut short by a pause
+                        return
                     if end is None:            # unknown size: EOF = done
                         with self._lock:
                             seg.end = seg.pos - 1
@@ -721,7 +769,10 @@ class Download:
                     data = data[:max(0, end - seg.pos + 1)]
                 LIMITER.take(len(data), self._halt)
                 view = memoryview(data)
-                while view:                    # raw writes may be partial
-                    view = view[fh.write(view):]
+                try:
+                    while view:                # raw writes may be partial
+                        view = view[fh.write(view):]
+                except OSError as e:           # not the network's fault
+                    raise FatalError(f"couldn't write the file: {e}") from e
                 with self._lock:
                     seg.pos += len(data)

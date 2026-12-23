@@ -71,7 +71,6 @@ def test_rows_show_each_state(filled, make_download):
     assert "1 active · 100 B/s" in env.app.status.cget("text")
 
 
-@bug(34, "the Status column runs past the right edge")
 def test_all_columns_fit_in_the_window(env):
     env.root.deiconify()
     env.pump()
@@ -80,7 +79,6 @@ def test_all_columns_fit_in_the_window(env):
     assert total <= env.tree.winfo_width()
 
 
-@bug(6, "finished videos show 0.0%")
 def test_finished_video_shows_100_percent_after_reopening(
         filled, make_download, manager):
     env = filled(make_download("v.mp4", COMPLETED, 1000, 1000, kind="media"))
@@ -135,7 +133,6 @@ def test_pause_and_resume_buttons(filled, make_download):
     assert [d.status for d in (q, p, e, c)] == [PAUSED] * 3 + [COMPLETED]
 
 
-@bug(17, "pause hides the failure and its fix")
 def test_pause_button_leaves_a_failed_download_failed(filled, make_download):
     """Select all, Pause: the failed one must keep its reason and its fix."""
     d = make_download("x", ERROR, error="HTTP 404 Not Found")
@@ -295,7 +292,6 @@ def test_double_click_opens_a_finished_file(filled, make_download, tmp_path):
 
 
 @pytest.mark.parametrize("where", ["header", "empty space"])
-@bug(10, "double-click anywhere opens the selected file")
 def test_double_click_beside_the_rows_does_nothing(filled, make_download,
                                                    tmp_path, where):
     """A finished file is selected; double-clicking elsewhere (say, to widen
@@ -415,7 +411,6 @@ def test_add_button_and_keys_prefill_the_clipboard(env):
 
 
 @pytest.mark.parametrize("code,ch", [(0x56, "v"), (0x4E, "n")])
-@bug(15, "shortcuts are bound to lower-case keys only")
 def test_ctrl_shortcuts_with_caps_lock_on(env, code, ch):
     """Real key codes with the Caps Lock state bit, as Windows sends them."""
     env.key(env.tree, "<KeyPress>", keycode=code, state=0x0004)
@@ -593,7 +588,6 @@ def test_update_download_failure(env, updatable, monkeypatch):
     assert "Update" in env.app.update_link.cget("text")
 
 
-@bug(7, "MDI closes although the installer never started")
 def test_installer_that_wont_start_is_reported(env, updatable, monkeypatch):
     """Antivirus blocks the installer: MDI must not just disappear."""
     def launch(path):
@@ -871,3 +865,57 @@ def test_missing_icons_dont_stop_the_app(window, monkeypatch, tmp_path):
 
 
 assert DOWNLOADING and FakeNotifier
+
+
+def test_scrollbar_is_visible(env):
+    env.root.deiconify()
+    env.pump()
+    bar = next(w for w in env.tree.master.winfo_children()
+               if w.winfo_class() == "TScrollbar")
+    assert bar.winfo_ismapped() and bar.winfo_width() >= 10
+    assert bar.winfo_x() + bar.winfo_width() <= env.tree.master.winfo_width()
+
+
+def test_pausing_shows_until_it_has_stopped(filled, make_download):
+    d = make_download("a.bin", DOWNLOADING, 1000, 10, resumable=True)
+    env = filled(d)
+    go = threading.Event()
+    d._thread = threading.Thread(target=go.wait, args=(20,), daemon=True)
+    d._thread.start()
+    env.refresh()
+    assert env.cell(d, "status") == "Downloading"
+    d.pause()
+    env.refresh()
+    assert env.cell(d, "status") == "Pausing…"
+    go.set()
+    d._thread.join()
+
+
+def test_downloads_go_on_if_the_installer_wont_start(env, updatable, server,
+                                                     monkeypatch):
+    def launch(path):
+        raise OSError(5, "Access is denied")
+    monkeypatch.setattr(selfupdate, "launch", launch)
+    monkeypatch.setattr(selfupdate, "download", lambda v, p: "setup.exe")
+    env.boxes.answers["askokcancel"] = True
+    gate = threading.Event()
+    data = os.urandom(3 * MB)
+    d = env.m.add(server.add("/f.bin", data, gate=gate))
+    env.wait(lambda: d.downloaded > 0)
+    env.app.update_app()
+    env.wait(lambda: env.boxes.of("showerror"))
+    gate.set()
+    env.wait(lambda: d.status == COMPLETED)
+    assert sha(d.path) == sha(data)
+    assert env.app.update_link.winfo_ismapped()
+    assert not env.app.notifier.closed
+
+
+def test_password_isnt_shown(filled, make_download):
+    d = make_download("", PAUSED)
+    d.filename, d.url = None, "http://me:hunter2@127.0.0.1:9/"
+    env = filled(d)
+    env.select(d)
+    env.refresh()
+    assert "hunter2" not in env.cell(d, "name")
+    assert "hunter2" not in env.app.detail_label.cget("text")

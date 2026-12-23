@@ -134,6 +134,13 @@ class Flows:
                 selfupdate.launch(path)
             except OSError as e:
                 log.warning("couldn't start the MDI installer: %s", e)
+                self._reopen()
+                self.show_update_link()
+                messagebox.showerror(
+                    "MDI", f"Couldn't start the installer: {e}\n\nYou can "
+                    "keep using this version and try again later.",
+                    parent=self.root)
+                return
             self.root.destroy()
 
         run_in_background(

@@ -63,6 +63,17 @@ def reveal(path: str) -> None:
         open_path(os.path.dirname(path))
 
 
+def on_enter(window: tk.Toplevel, action) -> None:
+    """Enter does ``action``, unless a button has the focus: then it presses
+    that button."""
+    def pressed(event):
+        if isinstance(event.widget, ttk.Button):
+            event.widget.invoke()
+        else:
+            action()
+    window.bind("<Return>", pressed)
+
+
 class AddDialog(tk.Toplevel):
     def __init__(self, app: "App", url: str = ""):
         super().__init__(app.root)
@@ -121,7 +132,7 @@ class AddDialog(tk.Toplevel):
         self.start_btn = ttk.Button(b, text="Start", command=self._ok)
         self.start_btn.pack(side="left", padx=4)
         ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left")
-        self.bind("<Return>", lambda e: self._ok())
+        on_enter(self, self._ok)
         self.bind("<Escape>", lambda e: self.destroy())
         rows[0][1].focus_set()
         rows[0][1].select_range(0, "end")
@@ -231,7 +242,7 @@ class FixDialog(tk.Toplevel):
 
         f = ttk.Frame(self, padding=16)
         f.pack(fill="both", expand=True)
-        ttk.Label(f, text=d.filename or d.url, font=("", 10, "bold"),
+        ttk.Label(f, text=d.filename or d.shown_url, font=("", 10, "bold"),
                   wraplength=420).pack(anchor="w")
         ttk.Label(f, text=advice, wraplength=420,
                   justify="left").pack(anchor="w", pady=(6, 4))
@@ -246,7 +257,7 @@ class FixDialog(tk.Toplevel):
                 app.apply_fix(d, action)
             primary = ttk.Button(b, text=ACTION_LABELS[action], command=run)
             primary.pack(side="left", padx=(0, 6))
-            self.bind("<Return>", lambda e: run())
+            on_enter(self, run)
         close = ttk.Button(b, text="Close", command=self.destroy)
         close.pack(side="left")
         self.bind("<Escape>", lambda e: self.destroy())
@@ -396,11 +407,11 @@ class SettingsDialog(tk.Toplevel):
 
     def _ok(self):
         s = self.app.manager.settings
-        try:
-            s["connections"] = max(1, min(32, int(self.vars["connections"].get())))
-            s["max_parallel"] = max(1, min(10, int(self.vars["max_parallel"].get())))
-        except (tk.TclError, ValueError):
-            pass
+        for key, most in (("connections", 32), ("max_parallel", 10)):
+            try:
+                s[key] = max(1, min(most, int(self.vars[key].get())))
+            except (tk.TclError, ValueError):
+                pass                      # keep the old number
         s["download_dir"] = self.vars["download_dir"].get().strip() or s["download_dir"]
         s["speed_limit"] = parse_limit(self.vars["speed_limit"].get(),
                                        s["speed_limit"])
